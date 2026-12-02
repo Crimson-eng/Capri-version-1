@@ -76,7 +76,7 @@ const ORDEN=['Pestañas','Hablar y ver','Estudio','Salud','Mente de Capri','Herr
 // palabras extra para que el buscador encuentre las cosas como las dirías tú
 const CLAVES={bStudy:'biblioteca apuntes pdf estudiar',bEng:'ingles english toefl profe',bSaber:'certeza fuentes verificar',bRedac:'redaccion escribir ortografia',
  bMed:'medico salud reservorio medlineplus',bClinica:'notas clinicas pacientes practica soap',bCerebro:'gpu ollama local',bClaudeBrain:'coprocesador anthropic',
- bClaude:'claude segunda opinion',bCrimson:'eco recuerdos familia capsulas',bTecnico:'taller informatica usb reparar',bManos:'abrir programas actuar pc',
+ bClaude:'claude segunda opinion',bEnlace:'celular telefono movil pc enlazar compartir qr sincronizar',bCrimson:'eco recuerdos familia capsulas',bTecnico:'taller informatica usb reparar',bManos:'abrir programas actuar pc',
  bMundo:'clima lluvia mapa trafico camaras',bHands:'voz microfono escuchar',bWatch:'pantalla ver mirar',bVoice:'hablar voz alta',bAlive:'vida propia hablar sola',
  bMini:'flotante minimizar',bCfg:'ajustes configuracion key',bFull:'pantalla completa',bMore:'widgets reloj ojos sistema'};
 const tools=()=>document.querySelector('.dock .tools');
