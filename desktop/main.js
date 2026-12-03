@@ -413,6 +413,8 @@ function rebuildMenu() {
     { label: 'Abrir Capri completa', click: () => run('expand()') },
     { label: 'Mini Capri', click: () => run('minimize()') },
     { label: 'Abrir mi Claude (claude.ai)', click: openClaude },
+    { label: '📺 Capri en la tele…', click: () => { run('expand()'); run('window.capriTele&&capriTele.abrir()'); } },
+    { label: 'Ponerme sola en la tele al conectarla (HDMI / Win+K)', type: 'checkbox', checked: !!p.teleAuto, click: (it) => setPrefs({ teleAuto: it.checked }) },
     { label: '🧠 Cerebro de Capri (con la app cerrada)', click: async () => { await prenderCerebro(); setTimeout(() => shell.openExternal(`http://127.0.0.1:${CEREBRO_PUERTO}/`), 1500); } },
     { type: 'separator' },
     { label: 'Teletransportarse', click: () => cmd('teleport') },
@@ -804,6 +806,84 @@ ipcMain.handle('rvc:detener', () => { try { rvcProc?.kill(); } catch {} rvcProc 
 ipcMain.handle('rvc:carpeta', () => { fs.mkdirSync(RVC_MODELOS(), { recursive: true }); shell.openPath(RVC_MODELOS()); return RVC_MODELOS(); });
 ipcMain.handle('rvc:log', () => { try { return fs.readFileSync(path.join(RVC_DIR(), 'servidor.log'), 'utf8').split(/\r?\n/).slice(-30).join('\n'); } catch { return ''; } });
 ipcMain.handle('rvc:info', () => ({ corriendo: !!rvcProc && rvcProc.exitCode === null, applio: loadPrefs().rvcApplio || buscaApplio(), modelos: RVC_MODELOS() }));
+// ---------- 2.32: Capri en la tele ----------
+// (1) HDMI / Miracast: la tele es otra pantalla de Windows → una ventana de Capri a pantalla completa ahí (la cara y el HUD;
+//     el chat sigue en la PC o el celular). (2) Teles de la red: Chromecast, LG, Samsung, Roku y DLNA (tele/teles.js).
+// (3) Controlarlas: volumen, canales, flechas, apps, apagar. La página manda su estado con tele:estado.
+const { crearTeles } = require('./tele/teles');
+const webRoot = () => fs.existsSync(path.join(WEB, 'index.html')) ? WEB : path.join(__dirname, '..');
+const teleCfg = () => path.join(app.getPath('userData'), 'tele.json');
+let fotoWin = null, fotoListo = null, ultEstadoTele = null;
+async function fotoCara() {   // la cara de Capri como foto (para las teles que solo aceptan imágenes: DLNA, Chromecast sin DashCast)
+  if (!fotoWin || fotoWin.isDestroyed()) {
+    fotoWin = new BrowserWindow({ show: false, width: 1280, height: 720, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+    fotoWin.webContents.setFrameRate(5);
+    fotoListo = new Promise((r) => { fotoWin.webContents.once('did-finish-load', () => setTimeout(r, 1500)); setTimeout(r, 8000); });
+    fotoWin.loadURL(`http://127.0.0.1:${require('./tele/teles').PUERTO_LAN}/tele/${teles._cfg().codigo}/?fuente=foto`);
+    fotoWin.on('closed', () => { fotoWin = null; });
+  }
+  await fotoListo;
+  return (await fotoWin.webContents.capturePage()).resize({ width: 1280, height: 720 }).toJPEG(85);
+}
+const teles = crearTeles({
+  cargar: () => { try { return JSON.parse(fs.readFileSync(teleCfg(), 'utf8')); } catch { return null; } },
+  guardar: (c) => { try { fs.writeFileSync(teleCfg(), JSON.stringify(c, null, 1)); } catch (e) { console.error('[tele] no se guardó:', e.message); } },
+  aviso: (t) => send('tele:aviso', t), foto: fotoCara, webRoot,
+});
+const teleWins = new Map();   // pantalla → ventana con la cara de Capri
+function pantallas() {
+  const p = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d, i) => ({ id: d.id, nombre: d.label || ('Pantalla ' + (i + 1)), ancho: d.size.width, alto: d.size.height,
+    primaria: d.id === p, interna: !!d.internal, capri: teleWins.has(d.id) }));
+}
+function empujaEstado(w) { if (ultEstadoTele && w && !w.isDestroyed()) w.webContents.executeJavaScript('window.recibeEstado&&recibeEstado(' + JSON.stringify(ultEstadoTele) + ')').catch(() => {}); }
+function abrirEnPantalla(id) {
+  const d = screen.getAllDisplays().find((x) => x.id === id);
+  if (!d) throw new Error('Ya no veo esa pantalla.');
+  const ya = teleWins.get(id); if (ya && !ya.isDestroyed()) { ya.show(); return true; }
+  const w = new BrowserWindow({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, frame: false, fullscreen: true,
+    backgroundColor: '#05040a', title: 'Capri en la tele', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true, show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required',
+      ...(BOVEDA_ON ? { partition: 'capri-ram' } : {}) } });
+  w.setMenu(null);
+  w.loadURL(CAPRI_URL + 'tele.html?fuente=pantalla');
+  w.once('ready-to-show', () => { w.setBounds(d.bounds); w.setFullScreen(true); w.showInactive(); });
+  w.webContents.on('did-finish-load', () => empujaEstado(w));
+  w.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'Escape') { e.preventDefault(); w.close(); } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.on('closed', () => { teleWins.delete(id); send('tele:pantallas', pantallas()); });
+  teleWins.set(id, w); send('tele:pantallas', pantallas());
+  return true;
+}
+function cerrarPantalla(id) { for (const [k, w] of teleWins) if (id == null || k === id) { try { w.close(); } catch {} } return true; }
+const deCapri = (e) => win && e.sender === win.webContents;
+const soloCapri = (fn) => async (e, ...a) => { if (!deCapri(e)) throw new Error('no'); return fn(...a); };
+ipcMain.handle('tele:buscar', soloCapri(() => teles.buscar()));
+ipcMain.handle('tele:lista', soloCapri(() => teles.lista()));
+ipcMain.handle('tele:agregar', soloCapri((ip) => teles.agregar(ip)));
+ipcMain.handle('tele:olvidar', soloCapri((id) => teles.olvidar(id)));
+ipcMain.handle('tele:control', soloCapri((id, accion, arg) => teles.control(id, accion, arg)));
+ipcMain.handle('tele:mostrar', soloCapri((id) => teles.mostrar(id)));
+ipcMain.handle('tele:detener', soloCapri((id) => teles.detener(id)));
+ipcMain.handle('tele:enlace', soloCapri(() => teles.enlace()));
+ipcMain.handle('tele:nuevoCodigo', soloCapri(() => teles.nuevoCodigo()));
+ipcMain.handle('tele:pantallas', soloCapri(() => pantallas()));
+ipcMain.handle('tele:abrirEn', soloCapri((id) => abrirEnPantalla(id)));
+ipcMain.handle('tele:cerrarPantalla', soloCapri((id) => cerrarPantalla(id)));
+ipcMain.on('tele:estado', (e, est) => {
+  if (!deCapri(e) || !est || typeof est !== 'object') return;
+  ultEstadoTele = est; teles.ponEstado(est);
+  for (const w of teleWins.values()) empujaEstado(w);
+});
+function vigilarPantallas() {
+  screen.on('display-added', (_e, d) => {
+    const f = pantallas().find((x) => x.id === d.id) || { id: d.id, nombre: d.label || 'pantalla nueva', ancho: d.size.width, alto: d.size.height };
+    send('tele:pantalla', { tipo: 'nueva', ...f });
+    if (loadPrefs().teleAuto && !d.internal) setTimeout(() => { try { abrirEnPantalla(d.id); } catch {} }, 1500);
+  });
+  screen.on('display-removed', (_e, d) => { cerrarPantalla(d.id); send('tele:pantallas', pantallas()); });
+}
+
 ipcMain.on('retry', () => { if (win) { offline = false; ready = false; win.loadURL(deskURL()); } });
 
 app.whenReady().then(async () => {
@@ -835,10 +915,11 @@ app.whenReady().then(async () => {
   // atajo para esconderla al instante; si otro programa ya usa Ctrl+Alt+H, se prueba Ctrl+Alt+Shift+H
   for (const a of ['Control+Alt+H', 'Control+Alt+Shift+H']) { try { if (globalShortcut.register(a, toggleOcultar)) { atajoOcultar = a; break; } } catch {} }
   vigilarPresentacion();
+  vigilarPantallas();
   mandarSigilo(); rebuildMenu();
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); watch?.stop(); try { presentaProc?.kill(); } catch {} try { rvcProc?.kill(); } catch {} });
+app.on('will-quit', () => { try { teles.cerrarTodo(); } catch {} globalShortcut.unregisterAll(); watch?.stop(); try { presentaProc?.kill(); } catch {} try { rvcProc?.kill(); } catch {} });
 
 app.on('second-instance', (_e, _argv, _cwd, data) => {
   if (data && data.version && newer(data.version, app.getVersion())) { vaciarBoveda().then(() => { cerrando = true; app.relaunch({ execPath: data.exe, args: [] }); app.exit(0); }); return; }

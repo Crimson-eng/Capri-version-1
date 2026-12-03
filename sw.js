@@ -1,6 +1,6 @@
 // Guarda la app en el dispositivo para que abra rápido y funcione sin internet (menos el cerebro).
 // Sube VERSION cada vez que cambies archivos para que los celulares descarguen lo nuevo.
-const VERSION='capri-v53';
+const VERSION='capri-v54';
 const SHELL=[
   './',
   './index.html',
@@ -52,6 +52,8 @@ const SHELL=[
   './certeza.js',
   './adjuntos.js',
   './enlace.js',
+  './tele.js',
+  './tele.html',
   './vendor/qrcode.js',
   './vendor/three.module.min.js',
   './manifest.webmanifest',
