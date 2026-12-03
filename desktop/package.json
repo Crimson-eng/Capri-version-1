@@ -26,6 +26,8 @@
       "windows.js",
       "windows.ps1",
       "presenta.ps1",
+      "agregar-exclusion-defender.ps1",
+      "quitar-exclusion-defender.ps1",
       "icon.png",
       "offline.html",
       "LICENSES/**",
@@ -48,7 +50,9 @@
     },
     "asarUnpack": [
       "windows.ps1",
-      "presenta.ps1"
+      "presenta.ps1",
+      "agregar-exclusion-defender.ps1",
+      "quitar-exclusion-defender.ps1"
     ]
   }
 }
