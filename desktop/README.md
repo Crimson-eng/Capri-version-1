@@ -20,4 +20,15 @@ La página de Capri viaja dentro de la app (`copy-web.js` la copia a `web/` ante
 
 El instalador lo genera GitHub Actions (`.github/workflows/desktop.yml`). Para probar en tu PC con Node: `npm install` y `npm start` en esta carpeta.
 
+## Si Windows Defender marca a Capri (falso positivo)
+
+Como el `.exe` no está firmado y Capri hace cosas que a la heurística le parecen raras (se oculta al compartir pantalla, usa micrófono, corre procesos en segundo plano, llama APIs), Defender a veces la marca aunque no tenga nada malo.
+
+**Capri NO se saca sola del antivirus.** Eso, hecho solo por una app pidiendo permisos de administrador, es justo el patrón que Defender vigila como evasión, y suele empeorar la detección. En vez de eso tienes dos scripts que **corres tú**, a propósito, como dueño de tu PC:
+
+- `agregar-exclusion-defender.ps1` — se eleva con UAC y agrega la carpeta de Capri a las exclusiones de Defender en **esta** PC. Clic derecho → *Ejecutar con PowerShell*.
+- `quitar-exclusion-defender.ps1` — deshace lo anterior. Úsalo si después de excluir sale una alerta distinta o más fea.
+
+Esto es local a cada PC. **El arreglo de fondo** (el que quita el falso positivo para todos) es reportarlo a Microsoft en <https://www.microsoft.com/en-us/wdsi/filesubmission>, o firmar el `.exe` con un certificado de firma de código.
+
 La parte de moverse por el escritorio (`windows.js`, `windows.ps1` y los comportamientos de `desk.js`) está adaptada de capri-desktop, licencia MIT: ver `LICENSES/capri-desktop.txt`. Su arte no se usa; Capri usa sus propios sprites.
