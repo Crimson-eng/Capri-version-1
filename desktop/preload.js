@@ -49,6 +49,13 @@ contextBridge.exposeInMainWorld('capriDesk', {
   onWindows: on('desk:windows'),                      // tus ventanas (solo Windows): dónde sentarse
   onCfg: on('desk:cfg'),
   onCmd: on('desk:cmd'),                              // teletransporte, truco, etc. desde el menú
+  // 2.32 Capri en la tele: pantallas (HDMI / Win+K), teles de tu red (Chromecast, LG, Samsung, Roku, DLNA) y su control
+  tele: { buscar: () => ipcRenderer.invoke('tele:buscar'), lista: () => ipcRenderer.invoke('tele:lista'), agregar: (ip) => ipcRenderer.invoke('tele:agregar', ip),
+    olvidar: (id) => ipcRenderer.invoke('tele:olvidar', id), control: (id, accion, arg) => ipcRenderer.invoke('tele:control', id, accion, arg),
+    mostrar: (id) => ipcRenderer.invoke('tele:mostrar', id), detener: (id) => ipcRenderer.invoke('tele:detener', id),
+    enlace: () => ipcRenderer.invoke('tele:enlace'), nuevoCodigo: () => ipcRenderer.invoke('tele:nuevoCodigo'),
+    pantallas: () => ipcRenderer.invoke('tele:pantallas'), abrirEn: (id) => ipcRenderer.invoke('tele:abrirEn', id), cerrarPantalla: (id) => ipcRenderer.invoke('tele:cerrarPantalla', id),
+    estado: (e) => ipcRenderer.send('tele:estado', e), onPantalla: on('tele:pantalla'), onPantallas: on('tele:pantallas'), onAviso: on('tele:aviso') },
   // sigilo (2.22): invisible al compartir pantalla, callada al presentar o en llamada, Ctrl+Alt+H para esconderla
   sigilo: { get: () => ipcRenderer.invoke('sigilo:get'), set: (patch) => ipcRenderer.invoke('sigilo:set', patch),
     ocultar: () => ipcRenderer.send('sigilo:ocultar'), onEstado: on('sigilo:estado') },
