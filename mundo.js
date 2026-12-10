@@ -2,10 +2,12 @@
 // Capri sabe si va a llover (Open-Meteo, gratis y sin llave), ve el mapa (OpenStreetMap/CARTO con Leaflet), el tráfico
 // (Waze en vivo para mirarlo tú; TomTom con llave gratis para que Capri lo lea y lo pinte en el mapa) y cámaras PÚBLICAS
 // que sus dueños comparten en Windy.com (llave gratis). Nunca busca cámaras privadas, con contraseña o expuestas por error.
+// 2.34: cámaras con rango elegible (hasta 250 km), más cercanas si no hay, y cámaras públicas que agregas tú.
 // Etiquetas ocultas: <<mundo: clima | lugar>>, <<mundo: trafico | lugar>>, <<mundo: camaras | lugar>>, <<mundo: mapa | lugar>>.
 // La ubicación solo con tu permiso (o escribiendo tu colonia/ciudad); se queda en esta computadora.
 (()=>{
-const mu=Object.assign({on:false,lugar:null,tt:'',wy:'',avisos:true,ultAviso:0},store.get('mundo',{}));
+const mu=Object.assign({on:false,lugar:null,tt:'',wy:'',avisos:true,ultAviso:0,radio:60,mias:[]},store.get('mundo',{}));
+if(!Array.isArray(mu.mias))mu.mias=[];
 const save=()=>store.set('mundo',mu);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=t=>String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
@@ -71,12 +73,43 @@ async function incidentes(L,km=6){if(!mu.tt)return null;const dLa=km/111,dLo=km/
   const top=I.filter(x=>x.mag>=2||x.mag===4||/cerrad|accidente|inunda/.test(x.cat)).slice(0,6);
   return {ts:Date.now(),L,I,txt:!I.length?`sin incidentes reportados a ${km} km`:`${I.length} incidente(s) a ${km} km; lo más fuerte: `+(top.length?top:I.slice(0,3)).map(x=>`${x.cat}${x.mag?' '+MAG[x.mag]:''}${x.de?` en ${x.de}`:''}${x.a?` → ${x.a}`:''}${x.delay>60?` (+${Math.round(x.delay/60)} min)`:''}`).join('; ')};}
 
-// ---------- cámaras públicas (Windy Webcams, llave gratis) ----------
-async function camaras(L,km=30){if(!mu.wy)return null;
-  const j=await getJ(`https://api.windy.com/webcams/api/v3/webcams?nearby=${L.lat},${L.lon},${km}&limit=12&lang=es&include=images,location,player,urls`,{headers:{'x-windy-api-key':mu.wy}});
-  const C=(j.webcams||[]).filter(w=>!w.status||w.status==='active').map(w=>({id:w.webcamId,t:w.title||'Cámara',city:w.location?.city||'',img:w.images?.current?.preview||w.images?.current?.thumbnail||'',
-    player:w.player?.live||w.player?.day||'',url:w.urls?.detail||'https://www.windy.com/webcams/'+w.webcamId,ll:w.location?[w.location.latitude,w.location.longitude]:null}));
-  return {ts:Date.now(),L,C,txt:!C.length?`no hay cámaras públicas registradas a ${km} km`:`${C.length} cámara(s) pública(s) cerca: `+C.slice(0,6).map(c=>c.t+(c.city?` (${c.city})`:'')).join('; ')};}
+// ---------- cámaras públicas (Windy Webcams con llave gratis + las que Kiga agrega) ----------
+// 2.34: rango elegible (30 / 60 / 100 / 250 km), hasta 200 cámaras de Windy por búsqueda (antes 12 a 30 km fijos),
+// cámaras públicas propias (YouTube en vivo, imagen .jpg oficial, página de gobierno/turismo) con su punto en el mapa,
+// y si en el rango no hay ninguna, dice cuáles son las más cercanas. Nunca IPs sueltas ni enlaces con usuario/contraseña.
+const RADIOS=[[30,'30 km · mi zona'],[60,'60 km · la ciudad'],[100,'100 km · todo el estado'],[250,'250 km · la región']];
+const rad=x=>x*Math.PI/180;
+function dist(L,ll){const [la,lo]=ll,dLa=rad(la-L.lat),dLo=rad(lo-L.lon);const h=Math.sin(dLa/2)**2+Math.cos(rad(L.lat))*Math.cos(rad(la))*Math.sin(dLo/2)**2;return 12742*Math.asin(Math.min(1,Math.sqrt(h)));}
+async function windy(L,km){const per=50,max=km>=250?200:km>=100?150:km>=60?100:50,W=[];
+  for(let off=0;off<max;off+=per){
+    const j=await getJ(`https://api.windy.com/webcams/api/v3/webcams?nearby=${L.lat},${L.lon},${Math.min(250,km)}&limit=${per}&offset=${off}&lang=es&include=images,location,player,urls`,{headers:{'x-windy-api-key':mu.wy}},9000);
+    const p=j.webcams||[];W.push(...p);if(p.length<per||(j.total!=null&&off+per>=j.total))break;}
+  return W.filter(w=>!w.status||w.status==='active').map(w=>({id:w.webcamId,t:w.title||'Cámara',city:w.location?.city||'',img:w.images?.current?.preview||w.images?.current?.thumbnail||'',
+    player:w.player?.live||w.player?.day||'',url:w.urls?.detail||'https://www.windy.com/webcams/'+w.webcamId,ll:w.location?[w.location.latitude,w.location.longitude]:null,src:'Windy'}));}
+const conD=(L,C)=>C.map(c=>({...c,d:c.ll?Math.round(dist(L,c.ll)):null})).sort((a,b)=>(a.d??0)-(b.d??0));
+const kmTxt=c=>c.d!=null?` a ${c.d} km`:'';
+async function camaras(L,km=mu.radio||60){let W=[],err='',cerca=[];
+  if(mu.wy){try{W=await windy(L,km);}catch(e){err=`Windy no respondió (${e.message}${e.status===401||e.status===403?': revisa la llave':''})`;}}
+  const M=mu.mias.map(c=>({...c,mia:true})).filter(c=>!c.ll||dist(L,c.ll)<=km);
+  const vistos=new Set(),C=conD(L,[...M,...W]).filter(c=>{const k=c.src+':'+c.id;if(vistos.has(k))return false;vistos.add(k);return true;});
+  if(!C.length&&mu.wy&&!err&&km<250){try{cerca=conD(L,await windy(L,250)).slice(0,4);}catch(e){}}
+  const txt=(C.length?`${C.length} cámara(s) pública(s) a ${km} km${M.length?` (${M.length} agregadas por ti)`:''}: `+C.slice(0,8).map(c=>c.t+(c.city?` (${c.city})`:'')+kmTxt(c)).join('; ')
+      :`no hay cámaras públicas registradas a ${km} km`+(cerca.length?`; las más cercanas: `+cerca.map(c=>c.t+(c.city?` (${c.city})`:'')+kmTxt(c)).join('; '):''))
+    +(err?` · ${err}`:'')+(!mu.wy?' · (sin llave de Windy solo veo las que me agregaste)':'');
+  return {ts:Date.now(),L,km,C,cerca,err,txt};}
+// cámaras públicas que Kiga agrega a mano
+function ytId(u){const m=String(u).match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/|shorts\/))([\w-]{11})/);return m?m[1]:null;}
+function noPublica(u){let x;try{x=new URL(u);}catch(e){return 'Ese enlace no es válido (debe empezar con https://).';}
+  if(!/^https?:$/.test(x.protocol))return 'Solo enlaces web (https://).';
+  if(x.username||x.password||/[?&](user|usr|username|pwd|pass|passwd|password|token|auth)=/i.test(x.search))return 'Ese enlace trae usuario o contraseña: eso no es una cámara pública, no la agrego.';
+  const h=x.hostname;if(/^\d+\.\d+\.\d+\.\d+$/.test(h)||h.includes(':')||h.startsWith('[')||/(^localhost$|\.local$|\.lan$|\.home$)/i.test(h)||/(dyndns|ddns|no-ip|hik-connect|dvrdns|myfoscam)/i.test(h))
+    return 'Es una dirección directa de un aparato (IP o DNS dinámico), lo típico de cámaras expuestas por error. Solo agrego cámaras que su dueño publica para todos: YouTube en vivo, páginas oficiales o de turismo, Windy…';
+  return '';}
+function hazMia(t,url,ll){const id=ytId(url),img=/\.(jpe?g|png|webp|gif)(\?|$)/i.test(new URL(url).pathname+new URL(url).search)?url:'';
+  return {id:'m'+Date.now().toString(36),t:t||'Cámara pública',city:'',url,ll,src:'Tuya',
+    img:img||(id?`https://i.ytimg.com/vi/${id}/hqdefault_live.jpg`:''),player:id?`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&playsinline=1`:'',directa:!!img};}
+const enVivoYT=L=>`https://www.youtube.com/results?search_query=${encodeURIComponent(String(L?.nombre||'').split(',')[0]+' en vivo cámara')}&sp=EgJAAQ%253D%253D`;
+const mapaWindy=L=>`https://www.windy.com/-Webcams/webcams?${L.lat},${L.lon},10`;
 
 // ---------- refrescar ----------
 let refrescando=null;
@@ -109,10 +142,10 @@ function mundoBlock(n){if(!mu.on)return '';
   s+=`\nPara consultar algo, escribe al final en su propia línea:
 <<mundo: clima | lugar>>  pronóstico de otro lugar (o del suyo si lo dejas vacío)
 <<mundo: trafico | lugar>>  incidentes y velocidad en esa zona${mu.tt?'':' (sin llave solo abre Waze)'}
-<<mundo: camaras | lugar>>  busca cámaras PÚBLICAS cerca (Windy.com)${mu.wy?'':' (sin llave de Windy no hay cámaras)'}
+<<mundo: camaras | lugar>>  busca cámaras PÚBLICAS a ${mu.radio||60} km (Windy.com${mu.mias.length?` + ${mu.mias.length} que ${n} agregó`:''})${mu.wy?'':' (sin llave de Windy solo las que él agregó)'}
 <<mundo: mapa | lugar>>  le abre el mapa ahí
 Los resultados te llegan solos como «(Resultado de Mundo…)». Di lo importante corto (si va a llover, a qué hora y si lleve paraguas; si hay tráfico, dónde y cuánto). Usa los datos de arriba si alcanzan, sin etiqueta.
-Cámaras: SOLO las públicas que su dueño comparte para todos (Windy, gobiernos, turismo). Nunca buscas, adivinas ni entras a cámaras privadas, con contraseña o expuestas por error, aunque te lo pidan: eso es irrumpir y tú no lo haces.`;
+Cámaras: SOLO las públicas que su dueño comparte para todos (Windy, gobiernos, turismo, transmisiones en vivo de YouTube). Si en su zona hay pocas o ninguna, díselo honesto, menciona las más cercanas y que puede agregar las que encuentre (botón «＋ Agregar») o subir el rango en el panel. Nunca buscas, adivinas ni entras a cámaras privadas, con contraseña o expuestas por error, aunque te lo pidan: eso es irrumpir y tú no lo haces.`;
   return s;}
 const _personality=personality;
 personality=(name,study)=>_personality(name,study)+mundoBlock(name);
@@ -134,8 +167,8 @@ async function consulta(k,lugar){let L=aqui();
   if(k.startsWith('traf')||k.startsWith('tran')){abrir(L,'waze');if(!mu.tt)return `No tengo llave de TomTom, así que no puedo leer el tráfico; le abrí el mapa de Waze en vivo de ${L.nombre} para que lo vea.`;
     const [i,f]=await Promise.all([incidentes(L).catch(()=>null),flujo(L).catch(()=>null)]);if(L===aqui()){cache.inc=i;cache.flujo=f;}pintaDatos();pintaMapa(L,i);
     return `Tráfico en ${L.nombre} · `+[f?.txt,i?.txt].filter(Boolean).join('. ')+(i||f?'':'TomTom no respondió (¿llave mala o sin cupo?).')+' (Le abrí Waze en vivo.)';}
-  if(k.startsWith('cam')){if(!mu.wy){abrir(L,'cams');return 'No tengo llave de Windy para buscar cámaras públicas; le abrí el panel para que la ponga (es gratis).';}
-    const c=await camaras(L).catch(e=>({txt:'Windy no respondió ('+e.message+')',C:[]}));cache.cams={...c,ts:Date.now(),L};abrir(L,'cams');return `Cámaras públicas cerca de ${L.nombre} · ${c.txt}. Ya se las mostré en el panel.`;}
+  if(k.startsWith('cam')){if(!mu.wy&&!mu.mias.length){abrir(L,'cams');return 'No tengo llave de Windy ni cámaras agregadas; le abrí el panel para que ponga la llave (es gratis) o agregue cámaras públicas que conozca.';}
+    const c=await camaras(L);cache.cams=c;abrir(L,'cams');return `Cámaras públicas cerca de ${L.nombre} · ${c.txt}. Ya se las mostré en el panel.`;}
   if(k.startsWith('map')){abrir(L,'mapa');return `Le abrí el mapa en ${L.nombre}.`;}
   return null;}
 
@@ -157,7 +190,11 @@ const css=document.createElement('style');css.textContent=`#mdModal .panel{max-w
 #mdModal .note{font:11px/1.5 var(--mono);color:var(--mut)}#mdModal .note a{color:#5ef6ff}#mdModal .inc{max-height:150px;overflow-y:auto}
 #mdView .leaflet-container{background:#050508;font:11px var(--mono)}#mdView .leaflet-control-attribution{background:#000a;color:#888}#mdView .leaflet-control-attribution a{color:#5ef6ff}
 #mdView .leaflet-bar a{background:#0b0a0f;color:#5ef6ff;border-color:#2a2733}.md-pin{width:14px;height:14px;border-radius:50%;background:#ff4d5e;box-shadow:0 0 0 4px #ff4d5e44,0 0 14px #ff4d5e}
-.md-inc{width:12px;height:12px;transform:rotate(45deg);background:#ffcc00;border:1px solid #000}.md-inc.m3,.md-inc.m4{background:#ff4d5e}.md-cam{font-size:16px;filter:drop-shadow(0 0 4px #5ef6ff)}`;document.head.appendChild(css);
+.md-inc{width:12px;height:12px;transform:rotate(45deg);background:#ffcc00;border:1px solid #000}.md-inc.m3,.md-inc.m4{background:#ff4d5e}.md-cam{font-size:16px;filter:drop-shadow(0 0 4px #5ef6ff)}.md-cam.mia{filter:drop-shadow(0 0 4px #ff4d5e)}
+#mdModal .cbar{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}#mdModal .cbar select{font:12px var(--mono);background:#000;color:var(--ink);border:1px solid #2a2733;padding:5px}
+#mdModal .cbar a.mini{text-decoration:none}#mdModal .cadd{grid-column:1/-1;display:none;gap:6px;flex-wrap:wrap;border:1px dashed #2a2733;padding:8px}#mdModal .cadd.show{display:flex}
+#mdModal .cadd input{flex:1;min-width:150px}#mdModal .cam .src{color:var(--mut);font-size:10px}#mdModal .cam.mia{border-color:#ff4d5e55}
+#mdView img.vivo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}`;document.head.appendChild(css);
 const modal=document.createElement('div');modal.className='modal';modal.id='mdModal';modal.innerHTML=`<div class="panel"><div>
   <h2>🌎 Mundo · enlace satelital</h2>
   <small>Capri ve el clima, el mapa, el tráfico y cámaras públicas de tu zona. Tu ubicación solo con tu permiso, y se queda en esta computadora.</small>
@@ -177,7 +214,7 @@ const modal=document.createElement('div');modal.className='modal';modal.id='mdMo
   <label>TomTom · para que Capri lea el tráfico y lo pinte en el mapa<input id="mdTt" type="password" placeholder="llave de developer.tomtom.com" autocomplete="off"></label>
   <label>Windy Webcams · para buscar cámaras públicas<input id="mdWy" type="password" placeholder="llave de api.windy.com/keys" autocomplete="off"></label>
   <div class="note">Sin tarjeta: <a href="https://developer.tomtom.com/user/register" target="_blank" rel="noopener">TomTom</a> da 20 000 consultas de tráfico al mes; <a href="https://api.windy.com/keys" target="_blank" rel="noopener">Windy</a> (elige «Webcams API») da cámaras con imagen chica y reproductor de lapsos. El clima (<a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>) y Waze no necesitan llave.<br>
-  Cámaras: solo las que sus dueños publican para todos en <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>. Capri no busca ni abre cámaras privadas, con contraseña o expuestas por error.</div>
+  Cámaras: solo las que sus dueños publican para todos (<a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>, YouTube en vivo, páginas oficiales). Capri no busca ni abre cámaras privadas, con contraseña o expuestas por error.</div>
   <div class="row"><button class="btn" id="mdClose">Listo</button></div>
 </div></div>`;document.body.appendChild(modal);
 modal.addEventListener('click',e=>{if(e.target===modal&&!acoplado())modal.classList.remove('show');});
@@ -193,6 +230,7 @@ $('mdOn').onchange=e=>{mu.on=e.target.checked;save();pinta();if(mu.on)refresca()
 $('mdAv').onchange=e=>{mu.avisos=e.target.checked;save();};
 $('mdTt').onchange=e=>{mu.tt=e.target.value.trim();save();cache.flujo=cache.inc=null;pintaMapa();if(mu.tt)cargaTrafico();};
 $('mdWy').onchange=e=>{mu.wy=e.target.value.trim();save();cache.cams=null;if(vista==='cams')cargaCams();};
+$('mdCams').addEventListener('change',e=>{if(e.target.id==='mdRad'){mu.radio=+e.target.value||60;save();cache.cams=null;cargaCams();}});
 $('mdGps').onclick=async()=>{$('mdLug').textContent='Pidiendo permiso de ubicación…';
   try{const p=await miUbicacion();$('mdLug').textContent='Ubicado. Buscando el nombre de tu zona…';ponLugar({...p,nombre:await nombreDe(p.lat,p.lon)});}
   catch(e){$('mdLug').textContent='No pude usar tu ubicación ('+(e.code===1?'no diste permiso':e.message||'sin GPS')+'). Escribe tu colonia o ciudad y dale Buscar.';}};
@@ -203,7 +241,7 @@ $('mdAsk').onclick=()=>{if(busy)return;cerrar();const L=aqui();
 modal.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)verVista(b.dataset.v);});
 
 // ---------- vistas: mapa (Leaflet), Waze y cámaras ----------
-let map=null,capa=null,vista='mapa';
+let map=null,capa=null,vista='mapa',ajustar=false;
 function cargaLeaflet(){if(window.L?.map)return Promise.resolve();return new Promise((res,rej)=>{
   const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/leaflet/leaflet.css';document.head.appendChild(l);
   const s=document.createElement('script');s.src='vendor/leaflet/leaflet.js';s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
@@ -216,31 +254,56 @@ async function pintaMapa(L0,inc){if(vista!=='mapa')return;const L=L0||visto();if
   if(mu.tt){window.L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0-dark/{z}/{x}/{y}.png?key=${encodeURIComponent(mu.tt)}`,{maxZoom:22,opacity:.85,attribution:'Tráfico © TomTom'}).addTo(capa);}
   window.L.marker([L.lat,L.lon],{icon:window.L.divIcon({className:'',html:'<div class="md-pin"></div>',iconSize:[14,14]})}).addTo(capa).bindTooltip(esc(L.nombre));
   for(const x of (inc||(L===aqui()?cache.inc:null))?.I||[])if(x.ll)window.L.marker(x.ll,{icon:window.L.divIcon({className:'',html:`<div class="md-inc m${x.mag}"></div>`,iconSize:[12,12]})}).addTo(capa).bindTooltip(esc(`${x.cat}${x.mag?' '+MAG[x.mag]:''}${x.de?' · '+x.de:''}${x.desc?' · '+x.desc:''}`));
-  for(const c of cache.cams?.C||[])if(c.ll)window.L.marker(c.ll,{icon:window.L.divIcon({className:'',html:'<div class="md-cam">📷</div>',iconSize:[18,18]})}).addTo(capa).bindTooltip(esc(c.t)).on('click',()=>{verVista('cams');verCam(c);});
+  const cams=cache.cams&&cache.cams.L===L?cache.cams:null;
+  if(cams){window.L.circle([L.lat,L.lon],{radius:cams.km*1000,color:'#5ef6ff',weight:1,opacity:.5,fill:false,dashArray:'4 6',interactive:false}).addTo(capa);
+    for(const c of [...cams.C,...cams.cerca])if(c.ll)window.L.marker(c.ll,{icon:window.L.divIcon({className:'',html:`<div class="md-cam${c.mia?' mia':''}">📷</div>`,iconSize:[18,18]})}).addTo(capa).bindTooltip(esc(c.t+(c.city?' · '+c.city:'')+kmTxt(c))).on('click',()=>{verVista('cams');verCam(c);});}
+  if(ajustar&&cams){ajustar=false;const pts=[[L.lat,L.lon],...[...cams.C,...cams.cerca].filter(c=>c.ll).map(c=>c.ll)];
+    if(pts.length>1){map.fitBounds(pts,{padding:[30,30],maxZoom:14});setTimeout(()=>map.invalidateSize(),60);return;}}
   map.setView([L.lat,L.lon],map.getZoom()&&L0==null?map.getZoom():14);setTimeout(()=>map.invalidateSize(),60);}
 function verVista(v){vista=v;modal.querySelectorAll('.tabs [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  const V=$('mdView'),L=visto();V.querySelector('iframe')?.remove();$('mdMap').style.display=v==='mapa'?'':'none';$('mdCams').style.display=v==='cams'?'':'none';
+  const V=$('mdView'),L=visto();V.querySelector('iframe')?.remove();V.querySelector('img.vivo')?.remove();clearInterval(vivoT);$('mdMap').style.display=v==='mapa'?'':'none';$('mdCams').style.display=v==='cams'?'':'none';
   if(v==='mapa')pintaMapa();
   if(v==='waze'){if(!L){$('mdTraf').textContent='Elige un lugar arriba para ver Waze.';return;}
     const f=document.createElement('iframe');f.credentialless=true;f.src=`https://embed.waze.com/es/iframe?zoom=14&lat=${L.lat}&lon=${L.lon}&pin=1`;f.allowFullscreen=true;f.title='Waze en vivo';V.appendChild(f);}
   if(v==='cams'){V.style.display='none';cargaCams();}else V.style.display='';}
-function verCam(c){const V=$('mdView');V.style.display='';V.querySelector('iframe')?.remove();$('mdMap').style.display='none';
+let vivoT=null;
+function verCam(c){const V=$('mdView');V.style.display='';V.querySelector('iframe')?.remove();V.querySelector('img.vivo')?.remove();clearInterval(vivoT);$('mdMap').style.display='none';
+  if(c.directa){const im=document.createElement('img');im.className='vivo';im.referrerPolicy='no-referrer';im.alt=c.t;const f=()=>im.src=c.img+(c.img.includes('?')?'&':'?')+'_='+Date.now();f();V.appendChild(im);
+    vivoT=setInterval(()=>{if(!V.contains(im))return clearInterval(vivoT);f();},30000);return;}
   if(c.player){const f=document.createElement('iframe');f.credentialless=true;f.src=c.player;f.allowFullscreen=true;f.title=c.t;V.appendChild(f);}else window.open(c.url,'_blank');}
 async function cargaCams(){const box=$('mdCams'),L=visto();
   if(!L){box.innerHTML='<div class="note">Elige un lugar arriba.</div>';return;}
-  if(!mu.wy){box.innerHTML='<div class="note">Pon tu llave gratis de Windy abajo para ver las cámaras públicas de tu zona. Mientras, puedes verlas en <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">windy.com/webcams</a>.</div>';return;}
-  if(!cache.cams||cache.cams.L!==L||Date.now()-cache.cams.ts>8*60000){box.innerHTML='<div class="note">Buscando cámaras públicas…</div>';  // las imágenes gratis caducan a los 10 min
-    try{cache.cams=await camaras(L);}catch(e){box.innerHTML=`<div class="note">Windy no respondió (${esc(e.message)}${e.status===401||e.status===403?': revisa la llave':''}).</div>`;return;}}
-  const C=cache.cams.C;
-  box.innerHTML=(C.length?C.map((c,i)=>`<div class="cam"><img src="${esc(c.img)}" alt="" data-i="${i}" referrerpolicy="no-referrer"><div class="t">${esc(c.t)}${c.city?`<br><span style="color:var(--mut)">${esc(c.city)}</span>`:''}</div>
-    <div class="a"><button data-ver="${i}">▶ Ver</button><button data-capri="${i}">👁 Capri</button></div></div>`).join(''):'<div class="note">No hay cámaras públicas registradas a 30 km.</div>')+
-    '<div class="note" style="grid-column:1/-1">Webcams provided by <a href="https://www.windy.com/" target="_blank" rel="noopener">windy.com</a> — <a href="https://www.windy.com/webcams/add" target="_blank" rel="noopener">add a webcam</a></div>';}
-$('mdCams').addEventListener('click',async e=>{const C=cache.cams?.C||[];const v=e.target.closest('[data-ver],img[data-i]'),k=e.target.closest('[data-capri]');
+  const km=mu.radio||60;
+  const bar=`<div class="cbar">Rango <select id="mdRad">${RADIOS.map(([k,t])=>`<option value="${k}"${k===km?' selected':''}>${t}</option>`).join('')}</select>
+    <button class="mini" data-cmap="1">🗺 Verlas en el mapa</button><button class="mini" data-cadd="1">＋ Agregar una cámara pública</button>
+    <a class="mini" href="${esc(enVivoYT(L))}" target="_blank" rel="noopener">🔴 En vivo en YouTube</a><a class="mini" href="${esc(mapaWindy(L))}" target="_blank" rel="noopener">🌐 Mapa de Windy</a></div>
+    <div class="cadd" id="mdCAdd"><input id="mdCT" placeholder="nombre (ej. Plaza de la Patria)"><input id="mdCU" placeholder="enlace: YouTube en vivo, imagen .jpg oficial o página pública">
+      <input id="mdCL" placeholder="dónde está (calle, colonia; vacío = ${esc(L.nombre)})"><button class="mini" data-cok="1">Guardar</button>
+      <div class="note" id="mdCN" style="flex-basis:100%">Solo cámaras que su dueño publica para todos. Capri rechaza IPs sueltas y enlaces con usuario o contraseña.</div></div>`;
+  if(!mu.wy&&!mu.mias.length){box.innerHTML=bar+'<div class="note" style="grid-column:1/-1">Pon tu llave gratis de Windy abajo para ver las cámaras públicas registradas en tu zona, o agrega las que conozcas con «＋». Mientras, puedes verlas en <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">windy.com/webcams</a>.</div>';return;}
+  if(!cache.cams||cache.cams.L!==L||cache.cams.km!==km||Date.now()-cache.cams.ts>8*60000){box.innerHTML=bar+`<div class="note" style="grid-column:1/-1">Buscando cámaras públicas a ${km} km…</div>`;  // las imágenes gratis caducan a los 10 min
+    cache.cams=await camaras(L,km);if(vista!=='cams')return;}
+  const {C,cerca,err}=cache.cams,todas=[...C,...cerca];
+  const tarjeta=(c,i)=>`<div class="cam${c.mia?' mia':''}"><img src="${esc(c.img)}" alt="" data-i="${i}" referrerpolicy="no-referrer" onerror="if(this.src.includes('hqdefault_live'))this.src=this.src.replace('hqdefault_live','hqdefault');else this.style.visibility='hidden'"><div class="t">${esc(c.t)}${c.city?`<br><span style="color:var(--mut)">${esc(c.city)}</span>`:''}<br><span class="src">${c.mia?'agregada por ti':esc(c.src||'')}${esc(kmTxt(c))}</span></div>
+    <div class="a"><button data-ver="${i}">▶ Ver</button>${c.img?`<button data-capri="${i}">👁 Capri</button>`:''}${c.mia?`<button data-cdel="${i}" title="Quitar">🗑</button>`:''}</div></div>`;
+  box.innerHTML=bar+(err?`<div class="note" style="grid-column:1/-1">${esc(err)}.</div>`:'')+
+    (C.length?`<div class="note" style="grid-column:1/-1">${C.length} cámara(s) pública(s) a ${km} km de ${esc(L.nombre)}.</div>`+C.map(tarjeta).join('')
+      :`<div class="note" style="grid-column:1/-1">No hay cámaras públicas registradas a ${km} km de ${esc(L.nombre)}.${km<250?' Prueba con un rango más grande.':''} Si conoces una (transmisión en vivo, cámara de turismo o del gobierno), agrégala con «＋».${cerca.length?' Las más cercanas que sí hay:':''}</div>`+cerca.map((c,i)=>tarjeta(c,C.length+i)).join(''))+
+    (todas.some(c=>c.src==='Windy')?'<div class="note" style="grid-column:1/-1">Webcams provided by <a href="https://www.windy.com/" target="_blank" rel="noopener">windy.com</a> — <a href="https://www.windy.com/webcams/add" target="_blank" rel="noopener">add a webcam</a></div>':'');}
+async function guardaMia(){const t=$('mdCT').value.trim(),u=$('mdCU').value.trim(),q=$('mdCL').value.trim(),N=$('mdCN');
+  const malo=noPublica(u);if(malo){N.textContent=malo;N.style.color='#ff4d5e';return;}
+  let P=visto();if(q){N.textContent='Buscando el lugar…';const g=await geocode(q+(q.includes(',')?'':', '+String(visto()?.nombre||'').split(',').slice(-1)[0]));P=g||await geocode(q);if(!P){N.textContent='No encontré ese lugar; prueba con calle y colonia.';return;}}
+  const c=hazMia(t,u,P?[P.lat,P.lon]:null);mu.mias.push(c);save();cache.cams=null;log('mundo: cámara agregada '+c.t,'y');cargaCams();}
+$('mdCams').addEventListener('click',async e=>{const C=[...(cache.cams?.C||[]),...(cache.cams?.cerca||[])];const v=e.target.closest('[data-ver],img[data-i]'),k=e.target.closest('[data-capri]');
+  if(e.target.closest('[data-cmap]')){ajustar=true;verVista('mapa');return;}
+  if(e.target.closest('[data-cadd]')){$('mdCAdd')?.classList.toggle('show');$('mdCT')?.focus();return;}
+  if(e.target.closest('[data-cok]')){guardaMia();return;}
+  const del=e.target.closest('[data-cdel]');if(del){const c=C[+del.dataset.cdel];if(c){mu.mias=mu.mias.filter(x=>x.id!==c.id);save();cache.cams=null;cargaCams();}return;}
   if(v){const c=C[+(v.dataset.ver??v.dataset.i)];if(c)verCam(c);return;}
   if(k){const c=C[+k.dataset.capri];if(!c||busy)return;k.textContent='…';
-    try{const b=await fetch(c.img,{referrerPolicy:'no-referrer'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob();});
+    try{const b=await fetch(c.directa?c.img+(c.img.includes('?')?'&':'?')+'_='+Date.now():c.img,{referrerPolicy:'no-referrer'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob();});
       const data=b64(await b.arrayBuffer());cerrar();
-      respond(`(Te paso la imagen de una cámara pública de Windy: «${c.t}»${c.city?' en '+c.city:''}. Dile a ${cfg.name||'Kiga'} qué ves: cómo está el cielo, si llueve, si se ve tráfico o gente. Corto.)`,{inlineData:{mimeType:b.type||'image/jpeg',data}},'user');}
+      respond(`(Te paso la imagen de una cámara pública (${c.mia?'agregada por '+(cfg.name||'Kiga'):c.src||'Windy'}): «${c.t}»${c.city?' en '+c.city:''}. Dile a ${cfg.name||'Kiga'} qué ves: cómo está el cielo, si llueve, si se ve tráfico o gente. Corto.)`,{inlineData:{mimeType:b.type||'image/jpeg',data}},'user');}
     catch(err){line('s','(🌎 No pude pasarle esa imagen a Capri: el servidor de la cámara no lo permite. Ábrela con ▶ Ver.)');}
     k.textContent='👁 Capri';}});
 async function cargaTrafico(){const L=aqui();if(!L||!mu.tt)return;$('mdTraf').innerHTML='<span class="note">Leyendo tráfico…</span>';
