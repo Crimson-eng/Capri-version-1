@@ -125,6 +125,7 @@ function comandos(){const c=[];const add=(n,d,kw,run,ok=true)=>ok&&c.push({k:'c:
   add('Expediente clínico','pacientes reales (NOM-004)','expediente paciente',()=>window.hudGo?.('expediente'));
   if(toeflOn())add('Profe de TOEFL','pestaña INGLÉS: practica y te califica, sin IA','toefl ingles english profe examen practicar vocabulario',()=>window.toeflIr?.(),!!window.toeflIr);
   if(toeflOn())add('Resolver quiz de inglés','pega la pregunta con incisos: cuál es la correcta y por qué','quiz inciso respuesta correcta opcion multiple examen gramatica toefl',()=>window.toeflQuiz?.(),!!window.toeflQuiz);
+  add('Azar: probabilidades','momios (Draftea), blackjack, póker, dados, drops, gacha, mazos, Apex, Zomboid, Card-Jitsu','azar apuesta apuestas momio cuota draftea blackjack poker dados drop gacha pity genshin apex zomboid among card jitsu probabilidad',()=>window.azarIr?.(),!!window.azarIr);
   add('Voz de Capri','RELIC → Voz: motor, afinar, entrenar','voz rvc piper cantar',()=>window.relicAbrir?.(4),!!window.relicAbrir);
   add(ui.ligero?'Apagar modo ligero':'Modo ligero','menos efectos, más rápido','ligero rapido lento rendimiento efectos',()=>ligero(!ui.ligero));
   add('Registro','lo que hace Capri por dentro, en grande (Ctrl+Shift+L)','registro log errores avisos sistema consola depurar',()=>window.registroAbrir?.(),!!window.registroAbrir);
@@ -206,7 +207,7 @@ function iniciaAjustesUI(){const c=cuerpo();if(!c||$('uiBox'))return;const fin=$
   const lg=box.querySelector('#uiLig'),bt=box.querySelector('#uiBoot');lg.checked=ui.ligero;bt.checked=ui.bootCorto;
   lg.onchange=()=>ligero(lg.checked);
   // pestañas (2.33): se guardan en capri_ui.tabs; hud.js las lee
-  const N={relic:'RELIC',diario:'DIARIO',ciberware:'CIBERWARE',medico:'MÉDICO',expediente:'EXPEDIENTE',rip:'R.I.P',biblioteca:'BIBLIOTECA',ingles:'INGLÉS',mundo:'MUNDO'};
+  const N={relic:'RELIC',diario:'DIARIO',ciberware:'CIBERWARE',medico:'MÉDICO',expediente:'EXPEDIENTE',rip:'R.I.P',biblioteca:'BIBLIOTECA',ingles:'INGLÉS',azar:'AZAR',mundo:'MUNDO'};
   const tabsAct=()=>Array.isArray(ui.tabs)?ui.tabs:(window.hudTabsDef||[]).slice();
   const pintaTabsAj=()=>{const on=tabsAct();box.querySelector('#uiTabs').innerHTML=Object.entries(N).filter(([k])=>k!=='ingles'||ui.toefl)
     .map(([k,n])=>`<label class="ck" style="margin:0"><input type="checkbox" data-tab="${k}"${on.includes(k)?' checked':''}> ${n}</label>`).join('');};
