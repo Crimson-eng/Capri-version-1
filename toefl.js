@@ -234,12 +234,15 @@ addEventListener('hud:view',e=>{const {v,el}=e.detail||{};if(v!=='ingles'||!el)r
 (()=>{const q=document.getElementById('q');if(!q)return;q.addEventListener('paste',e=>{const t=e.clipboardData?.getData('text')||'';if(!/\n/.test(t))return;
   e.preventDefault();const plano=t.replace(/\s*\r?\n\s*/g,' ').trim(),a=q.selectionStart??q.value.length,b=q.selectionEnd??a;
   q.value=q.value.slice(0,a)+plano+q.value.slice(b);q.selectionStart=q.selectionEnd=a+plano.length;q.dispatchEvent(new Event('input'));});})();
-window.toeflQuiz=async t=>{if(window.hudView?.()!=='ingles')await window.hudGo?.('ingles');T.mod='quiz';T.qz=t||T.qz;save();await render();if(t)accion('quiz').catch(()=>{});};
+// 2.33: pasiva. Si Kiga no la prendió en Ajustes → Interfaz, nada abre la pestaña (el «quiz: …» del chat sigue funcionando)
+const toeflOn=()=>!!window.capriToefl?.();
+window.toeflQuiz=async t=>{if(!toeflOn())return;if(window.hudView?.()!=='ingles')await window.hudGo?.('ingles');T.mod='quiz';T.qz=t||T.qz;save();await render();if(t)accion('quiz').catch(()=>{});};
 // desde el chat: «practica toefl», «toefl email»… (cerebropy.js manda aquí las acciones del profe)
-window.toeflIr=async(tipo)=>{if(window.hudView?.()!=='ingles')await window.hudGo?.('ingles');if(tipo)setTimeout(()=>nueva(tipo).catch(()=>{}),250);else{T.mod='inicio';save();render();}};
+window.toeflIr=async(tipo)=>{if(!toeflOn())return;if(window.hudView?.()!=='ingles')await window.hudGo?.('ingles');if(tipo)setTimeout(()=>nueva(tipo).catch(()=>{}),250);else{T.mod='inicio';save();render();}};
 const _send=send;
 send=async v=>{const k=(v||'').trim().toLowerCase();
+  if(/^(toefl|profe toefl|pesta[nñ]a ingl[eé]s|resolver quiz|quiz)$/.test(k)&&!busy&&!toeflOn()){line('u',v);line('c','CAPRI');line('t','el profe de TOEFL está guardado~ si lo quieres de vuelta: Ajustes → Interfaz → «Profe de TOEFL». Igual puedes pegarme «quiz: …» y te lo resuelvo.');return;}
   if(/^(toefl|profe toefl|pesta[nñ]a ingl[eé]s)$/.test(k)&&!busy){line('u',v);line('c','CAPRI');line('t','te abro mi salón de TOEFL~');return window.toeflIr();}
   if(/^(resolver quiz|quiz)$/.test(k)&&!busy){line('u',v);line('c','CAPRI');line('t','pégame la pregunta con sus incisos y te digo cuál es y por qué~');return window.toeflQuiz();}
-  await _send(v);if(k==='help'){line('t','  toefl — pestaña INGLÉS: profe de TOEFL sin IA (prácticas, calificación, vocabulario, plan)');line('t','  quiz: <pregunta con incisos> — te digo el inciso correcto y por qué (sin IA)');}};
+  await _send(v);if(k==='help'&&toeflOn()){line('t','  toefl — pestaña INGLÉS: profe de TOEFL sin IA (prácticas, calificación, vocabulario, plan)');line('t','  quiz: <pregunta con incisos> — te digo el inciso correcto y por qué (sin IA)');}};
 })();
