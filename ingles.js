@@ -166,4 +166,6 @@ $('engClose').onclick=()=>modal.classList.remove('show');
 // botón en el dock, junto a ESTUDIO
 const b=document.createElement('button');b.className='btn';b.id='bEng';b.title='Modo inglés: Capri profe';b.innerHTML='<span class="gl">Aa</span><span class="tx">INGLÉS</span>';
 $('bStudy').after(b);b.onclick=openEng;b.classList.toggle('act',eng.mode!=='off');
+// 2.33: al apagar el TOEFL en Ajustes → Interfaz, el modo inglés también se apaga (sin mensaje)
+window.inglesApagar=()=>{if(eng.mode==='off')return;eng.mode='off';save();b.classList.remove('act');};
 })();

@@ -7,10 +7,11 @@
 //  · Ajustes por secciones: una barra arriba con cada sección y un buscador; «Todo» enseña la lista completa como antes.
 //  · Modo ligero (Ajustes → Interfaz): sin scanlines, fragmentos, rayas ni brillos pesados, para laptop o la GTX 1650.
 //  · Lo que no se ve se pausa: con la ventana oculta se congelan las animaciones CSS.
+//  · 2.33: arriba solo las pestañas que usas (las demás en «MÁS ▾»); el profe de TOEFL queda pasivo (Ajustes → Interfaz lo prende).
 (function(){
 const $=id=>document.getElementById(id);
 const st={get(k,d){try{const v=localStorage.getItem('capri_'+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem('capri_'+k,JSON.stringify(v));}catch(e){}}};
-const ui=Object.assign({ligero:false,bootCorto:false},st.get('ui',{}));const saveUI=()=>st.set('ui',ui);
+const ui=Object.assign({ligero:false,bootCorto:false,toefl:false},st.get('ui',{}));const saveUI=()=>st.set('ui',ui);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 
@@ -83,9 +84,12 @@ const tools=()=>document.querySelector('.dock .tools');
 const label=b=>(b.querySelector('.tx')?.textContent||b.title||b.id).replace(/\s+/g,' ').trim();
 const btns=()=>[...(tools()?.querySelectorAll('.btn[id]')||[])].filter(b=>b.id!=='bTodo');
 // algunos módulos ponen botones invisibles (style display:none) solo para que CIBERWARE los active: esos no van al dock
-const dockables=()=>btns().filter(b=>b.style.display!=='none');
+// 2.33: con el inglés/TOEFL apagado, su botón (bEng) no va al dock ni a TODO
+const toeflOn=()=>!!window.capriToefl?.();
+const dockables=()=>btns().filter(b=>b.style.display!=='none'&&(b.id!=='bEng'||toeflOn()));
 
 let favs=st.get('dockFav',null);if(!Array.isArray(favs))favs=FIJOS.slice();
+if(!toeflOn()&&favs.includes('bEng')){favs=favs.filter(x=>x!=='bEng');st.set('dockFav',favs);}
 const saveFavs=()=>st.set('dockFav',favs);
 
 // ---------- dock: fijos + TODO ----------
@@ -94,6 +98,7 @@ todo.innerHTML='<span class="gl"><svg class="ci" viewBox="0 0 24 24" aria-hidden
 todo.onclick=()=>abrir('');
 function arreglaDock(){const t=tools();if(!t)return;
   for(const b of dockables())b.classList.toggle('dk-hid',!favs.includes(b.id));
+  const be=$('bEng');if(be&&!toeflOn())be.classList.add('dk-hid');
   // orden: favoritos en el orden en que los fijaste, luego TODO
   for(const id of favs){const b=$(id);if(b&&b.parentNode===t)t.appendChild(b);}t.appendChild(todo);}
 // los módulos agregan sus botones al cargar (algunos tarde): se acomodan solos
@@ -110,16 +115,16 @@ pal.innerHTML=`<div class="kp"><div class="kh"><b>&gt;_</b><input id="kQ" placeh
 document.body.appendChild(pal);
 const kQ=pal.querySelector('#kQ'),kB=pal.querySelector('#kB');
 const VIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5 H20 V19 H4 Z M4 9 H20"/></svg>';
-function vistas(){return [...document.querySelectorAll('.hnav .htabs button.t[data-v]')].map(b=>({k:'v:'+b.dataset.v,g:'Pestañas',n:b.textContent.trim(),d:'pestaña',
+function vistas(){return [...document.querySelectorAll('.hnav .htabs button.t[data-v]:not(.apag)')].map(b=>({k:'v:'+b.dataset.v,g:'Pestañas',n:b.textContent.trim(),d:'pestaña',
   ic:b.querySelector('svg')?.outerHTML||VIC,kw:b.dataset.v,run:()=>window.hudGo?.(b.dataset.v),act:b.classList.contains('on')}));}
-function botones(){return btns().map(b=>({k:'b:'+b.id,id:b.id,g:GRUPO[b.id]||'Más',n:label(b),d:b.title||'',ic:b.querySelector('.gl')?.innerHTML||'◆',solo:b.style.display==='none',kw:CLAVES[b.id]||'',
+function botones(){return btns().filter(b=>b.id!=='bEng'||toeflOn()).map(b=>({k:'b:'+b.id,id:b.id,g:GRUPO[b.id]||'Más',n:label(b),d:b.title||'',ic:b.querySelector('.gl')?.innerHTML||'◆',solo:b.style.display==='none',kw:CLAVES[b.id]||'',
   run:()=>{if(window.hudView&&window.hudView()!=='capri'&&!['bCfg','bMini','bFull','bClaude'].includes(b.id))window.hudGo?.('capri',true);setTimeout(()=>b.click(),40);},act:b.classList.contains('act')}));}
 function comandos(){const c=[];const add=(n,d,kw,run,ok=true)=>ok&&c.push({k:'c:'+n,g:'Comandos',n,d,kw,ic:'›',run});
   add('Receta médica','abre la receta en blanco para imprimir','receta rx imprimir',()=>window.recetaAbrir?.(),!!window.recetaAbrir);
   add('Notas clínicas','registro de práctica','clinica notas',()=>window.openClinica?.(),!!window.openClinica);
   add('Expediente clínico','pacientes reales (NOM-004)','expediente paciente',()=>window.hudGo?.('expediente'));
-  add('Profe de TOEFL','pestaña INGLÉS: practica y te califica, sin IA','toefl ingles english profe examen practicar vocabulario',()=>window.toeflIr?.(),!!window.toeflIr);
-  add('Resolver quiz de inglés','pega la pregunta con incisos: cuál es la correcta y por qué','quiz inciso respuesta correcta opcion multiple examen gramatica toefl',()=>window.toeflQuiz?.(),!!window.toeflQuiz);
+  if(toeflOn())add('Profe de TOEFL','pestaña INGLÉS: practica y te califica, sin IA','toefl ingles english profe examen practicar vocabulario',()=>window.toeflIr?.(),!!window.toeflIr);
+  if(toeflOn())add('Resolver quiz de inglés','pega la pregunta con incisos: cuál es la correcta y por qué','quiz inciso respuesta correcta opcion multiple examen gramatica toefl',()=>window.toeflQuiz?.(),!!window.toeflQuiz);
   add('Voz de Capri','RELIC → Voz: motor, afinar, entrenar','voz rvc piper cantar',()=>window.relicAbrir?.(4),!!window.relicAbrir);
   add(ui.ligero?'Apagar modo ligero':'Modo ligero','menos efectos, más rápido','ligero rapido lento rendimiento efectos',()=>ligero(!ui.ligero));
   add('Registro','lo que hace Capri por dentro, en grande (Ctrl+Shift+L)','registro log errores avisos sistema consola depurar',()=>window.registroAbrir?.(),!!window.registroAbrir);
@@ -183,6 +188,7 @@ function pintaAj(){const c=cuerpo();if(!c)return;if(ajNav.parentNode!==c){const 
 ajNav.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;ajSec=b.dataset.s;const i=ajNav.querySelector('input');if(i)i.value='';pintaAj();cuerpo()?.parentNode?.scrollTo?.({top:0});modal.querySelector('.panel')?.scrollTo?.({top:0});});
 ajNav.addEventListener('input',e=>{if(e.target.tagName!=='INPUT')return;const pos=e.target.selectionStart;pintaAj();const i=ajNav.querySelector('input');i.focus();try{i.setSelectionRange(pos,pos);}catch(_){}});
 function abreAj(n){ajSec=n||'Todo';$('bCfg')?.click();setTimeout(pintaAj,60);}
+window.capriAjustes=abreAj;
 if(modal)new MutationObserver(()=>{if(modal.classList.contains('show'))setTimeout(pintaAj,30);}).observe(modal,{attributes:true,attributeFilter:['class']});
 
 // sección «Interfaz» dentro de Ajustes
@@ -190,11 +196,28 @@ function iniciaAjustesUI(){const c=cuerpo();if(!c||$('uiBox'))return;const fin=$
   const box=document.createElement('div');box.id='uiBox';box.innerHTML=`<h3>Interfaz</h3>
   <label class="ck"><input type="checkbox" id="uiLig"> Modo ligero: sin scanlines, fragmentos, rayas ni brillos pesados (más fluida en laptop o GPU modesta)</label>
   <label class="ck"><input type="checkbox" id="uiBoot"> Arranque corto siempre (si no, la animación completa sale solo la primera vez del día)</label>
+  <div style="margin-top:12px;font:700 11px/1 var(--mono);letter-spacing:.14em;color:#5ef6ff">PESTAÑAS DE ARRIBA</div>
+  <small>Marca las que quieres a la vista. Las demás siguen en <b>MÁS ▾</b> y en <b>TODO</b> (Ctrl+K). CAPRI siempre está.</small>
+  <div id="uiTabs" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0"></div>
+  <label class="ck"><input type="checkbox" id="uiToefl"> Profe de TOEFL (pestaña INGLÉS, modo inglés y quiz). Apagado: no se ve en ningún lado; «quiz: …» en el chat sigue funcionando en silencio</label>
   <small>El dock trae 6 botones fijos; todo lo demás está en <b>TODO</b> o con <b>Ctrl+K</b>. Fija tus favoritos con ★ ahí mismo, y quítalos con clic derecho en el dock.</small>
-  <div class="row" style="justify-content:flex-start"><button class="btn" id="uiReset" style="width:auto;padding:0 12px">Restablecer dock</button><button class="btn" id="uiTodo" style="width:auto;padding:0 12px">Abrir TODO</button></div>`;
+  <div class="row" style="justify-content:flex-start"><button class="btn" id="uiReset" style="width:auto;padding:0 12px">Restablecer dock</button><button class="btn" id="uiTabsReset" style="width:auto;padding:0 12px">Restablecer pestañas</button><button class="btn" id="uiTodo" style="width:auto;padding:0 12px">Abrir TODO</button></div>`;
   fin?c.insertBefore(box,fin):c.appendChild(box);
   const lg=box.querySelector('#uiLig'),bt=box.querySelector('#uiBoot');lg.checked=ui.ligero;bt.checked=ui.bootCorto;
-  lg.onchange=()=>ligero(lg.checked);bt.onchange=()=>{ui.bootCorto=bt.checked;saveUI();};
+  lg.onchange=()=>ligero(lg.checked);
+  // pestañas (2.33): se guardan en capri_ui.tabs; hud.js las lee
+  const N={relic:'RELIC',diario:'DIARIO',ciberware:'CIBERWARE',medico:'MÉDICO',expediente:'EXPEDIENTE',rip:'R.I.P',biblioteca:'BIBLIOTECA',ingles:'INGLÉS',mundo:'MUNDO'};
+  const tabsAct=()=>Array.isArray(ui.tabs)?ui.tabs:(window.hudTabsDef||[]).slice();
+  const pintaTabsAj=()=>{const on=tabsAct();box.querySelector('#uiTabs').innerHTML=Object.entries(N).filter(([k])=>k!=='ingles'||ui.toefl)
+    .map(([k,n])=>`<label class="ck" style="margin:0"><input type="checkbox" data-tab="${k}"${on.includes(k)?' checked':''}> ${n}</label>`).join('');};
+  const aplica=()=>{saveUI();window.hudTabs?.();arreglaDock();pintaTabsAj();};
+  box.querySelector('#uiTabs').addEventListener('change',e=>{const k=e.target.dataset.tab;if(!k)return;const on=new Set(tabsAct());e.target.checked?on.add(k):on.delete(k);
+    ui.tabs=Object.keys(N).filter(x=>on.has(x));aplica();});
+  const tf=box.querySelector('#uiToefl');tf.checked=!!ui.toefl;
+  tf.onchange=()=>{ui.toefl=tf.checked;if(ui.toefl){const t=tabsAct();if(!t.includes('ingles'))ui.tabs=[...t,'ingles'];}
+    else{if($('bEng')?.classList.contains('act'))window.inglesApagar?.();favs=favs.filter(x=>x!=='bEng');saveFavs();}aplica();};
+  box.querySelector('#uiTabsReset').onclick=()=>{delete ui.tabs;aplica();};
+  pintaTabsAj();bt.onchange=()=>{ui.bootCorto=bt.checked;saveUI();};
   box.querySelector('#uiReset').onclick=()=>{favs=FIJOS.slice();saveFavs();arreglaDock();};
   box.querySelector('#uiTodo').onclick=()=>{modal.classList.remove('show');abrir('');};}
 function ligero(v){ui.ligero=!!v;saveUI();document.body.classList.toggle('ligero',ui.ligero);const c=$('uiLig');if(c)c.checked=ui.ligero;}

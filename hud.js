@@ -16,6 +16,13 @@ const css=document.createElement('style');css.textContent=`
 .htabs .k{border:1px solid var(--hc2);color:var(--hc);font:11px var(--mono);padding:2px 6px;cursor:pointer;background:none}
 .htabs button.t{background:none;border:0;border-bottom:2px solid transparent;color:var(--hr);font:600 13px/1 var(--sans);letter-spacing:.08em;padding:14px 12px 12px;cursor:pointer;white-space:nowrap;position:relative}
 .htabs .vi{width:14px;height:14px;margin-right:6px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;opacity:.85}
+.htabs .hmas{position:relative;display:inline-flex}.htabs .hmas[hidden],.htabs [hidden]{display:none!important}
+.htabs #hMas{color:var(--hr)}
+.hmenu{display:none;position:fixed;z-index:240;min-width:180px;background:#0b0a10;border:1px solid #ff4d5e66;box-shadow:0 12px 40px #000;padding:4px}
+.hmenu.on{display:block}
+.hmenu button{display:flex;align-items:center;width:100%;background:none;border:0;color:var(--hr);font:600 12.5px/1 var(--sans);letter-spacing:.08em;padding:10px 12px;cursor:pointer;text-align:left}
+.hmenu button:hover{background:#1c1018;color:#ffc2c8}.hmenu button.aj{font:11px var(--mono);color:#8d8a99;border-top:1px dashed #2a2733;letter-spacing:0}
+.hmenu .vi{width:14px;height:14px;margin-right:8px;fill:none;stroke:currentColor;stroke-width:1.8}
 .htabs .gsep{flex:0 0 1px;align-self:stretch;margin:10px 6px;background:var(--hr2)}
 .htabs button.t.g-salud:not(.on){color:#ff8f9a}.htabs button.t.g-herr:not(.on){color:#ffb27a}
 .htabs button.t:hover{color:#ffc2c8}.htabs button.t.on{color:var(--hc);border-bottom-color:var(--hc);text-shadow:0 0 12px var(--hc2)}
@@ -165,10 +172,17 @@ const VIC={capri:'<path d="M12 2 L14 10 L22 12 L14 14 L12 22 L10 14 L2 12 L10 10
  rip:'<path d="M3 12 H7 L9 7 L13 17 L15 12 H21"/>',biblioteca:'<path d="M3 5 L12 3 L21 5 V19 L12 21 L3 19 Z M12 3 V21"/>',mundo:'<path d="M12 3 A9 9 0 1 0 12.01 3 Z M3 12 H21 M12 3 C8.5 6.5 8.5 17.5 12 21 M12 3 C15.5 6.5 15.5 17.5 12 21"/>',
  ingles:'<path d="M3 19 L8 5 L13 19 M5 14 H11 M15 9 H21 M18 6 V9 M15.5 19 C19 17 20 13 20 9"/>'};
 const vic=k=>`<svg class="vi" viewBox="0 0 24 24" aria-hidden="true">${VIC[k]||''}</svg>`;
+// 2.33: arriba solo las pestañas que usas; las demás quedan en «MÁS ▾» y en TODO (Ctrl+K). Se eligen en Ajustes → Interfaz.
+// INGLÉS (profe de TOEFL) queda pasiva: sin pestaña ni atajos hasta que la prendas en Ajustes → Interfaz. El código sigue ahí.
+const TABS_DEF=['capri','relic','medico','expediente','rip','biblioteca'];
+const uiPref=()=>Object.assign({tabs:null,toefl:false},store.get('ui',{}));
+const tabOn=k=>{const u=uiPref();if(k==='capri')return true;if(k==='ingles'&&!u.toefl)return false;return (Array.isArray(u.tabs)?u.tabs:TABS_DEF).includes(k);};
+const tabExiste=k=>k!=='ingles'||uiPref().toefl;
+window.capriToefl=()=>!!uiPref().toefl;
 const SEC={ciberware:'vCiber',relic:'vRelic',medico:'vMed',expediente:'vExp',biblioteca:'vBib',rip:'vRip',mundo:'vMundo',diario:'vDiario',ingles:'vIngles'};
 const nav=document.createElement('div');nav.className='hnav';
 nav.innerHTML=`<div class="st"><span><b id="hvEn">--</b> <small>Energía</small></span><span><b id="hvMo">--</b> <small>Ánimo</small></span></div>
-<div class="htabs"><button class="k" id="hPrev" title="Anterior (Q)">Q</button>${VIEWS.map(([k,n],i)=>`${i&&VGRP[k]!==VGRP[VIEWS[i-1][0]]?'<span class="gsep" aria-hidden="true"></span>':''}<button class="t g-${VGRP[k]}" data-v="${k}" title="${n} · ${VGN[VGRP[k]]} (tecla ${(i+1)%10})">${vic(k)}${n}</button>`).join('')}<button class="k" id="hNext" title="Siguiente (E)">E</button></div>
+<div class="htabs"><button class="k" id="hPrev" title="Anterior (Q)">Q</button>${VIEWS.map(([k,n],i)=>`${i&&VGRP[k]!==VGRP[VIEWS[i-1][0]]?'<span class="gsep" aria-hidden="true"></span>':''}<button class="t g-${VGRP[k]}" data-v="${k}" title="${n} · ${VGN[VGRP[k]]} (tecla ${(i+1)%10})">${vic(k)}${n}</button>`).join('')}<span class="hmas"><button class="t" id="hMas" title="Las demás pestañas (también en TODO · Ctrl+K)">MÁS ▾</button><div class="hmenu" id="hMenu"></div></span><button class="k" id="hNext" title="Siguiente (E)">E</button></div>
 <div class="st r"><span><b id="hvRe">--</b><small>/100 Relic</small></span><span><small>Recuerdos</small> <b id="hvMem">0</b></span></div>`;
 document.querySelector('.menubar').after(nav);
 const desk=document.querySelector('.app .desk');
@@ -179,8 +193,8 @@ const vC=mk('vCiber',`<div class="cw"><div class="cap"><div class="bars" id="cwB
 <div class="col l" id="cwL"></div><div class="holo">${bodySVG()}</div><div class="col r" id="cwR"></div>
 <div class="cwd" id="cwD"></div></div>`);
 let sel=AB[0];
-function groups(side){const gs=[...new Set(AB.filter(a=>a.side===side).map(a=>a.g))];
-  return gs.map(g=>`<div class="grp"><div class="gl">${g}</div><div class="slots">${AB.filter(a=>a.g===g).map(a=>{const i=AB.indexOf(a);return `<div class="slot${on(a.b)?' on':''}${a===sel?' sel':''}" data-i="${i}" title="${a.n}">${icon(a.k)}<b>${String(i+1).padStart(2,'0')}</b></div>`;}).join('')}</div></div>`).join('');}
+function groups(side){const ab=AB.filter(a=>a.k!=='ingles'||tabExiste('ingles'));const gs=[...new Set(ab.filter(a=>a.side===side).map(a=>a.g))];
+  return gs.map(g=>`<div class="grp"><div class="gl">${g}</div><div class="slots">${ab.filter(a=>a.g===g).map(a=>{const i=AB.indexOf(a);return `<div class="slot${on(a.b)?' on':''}${a===sel?' sel':''}" data-i="${i}" title="${a.n}">${icon(a.k)}<b>${String(i+1).padStart(2,'0')}</b></div>`;}).join('')}</div></div>`).join('');}
 function renderC(){if(!vC.classList.contains('on'))return;
   vC.querySelector('#cwL').innerHTML=groups('l');vC.querySelector('#cwR').innerHTML=groups('r');
   const n=AB.filter(a=>on(a.b)).length;vC.querySelector('#cwBars').innerHTML=Array.from({length:18},(_,i)=>`<i class="${i<n*2?'on':''}"></i>`).join('');
@@ -317,22 +331,42 @@ const seen=new Set(['capri']);let cur='capri';
 // 2.23: el 3D (three.js, ~700 KB) se carga hasta que abres RELIC, MÉDICO o CIBERWARE
 const mod3D={};function carga3D(f){if(mod3D[f])return;mod3D[f]=1;const s=document.createElement('script');s.type='module';s.src=f;document.body.appendChild(s);}
 window.hudCarga3D=carga3D;
-async function go(v,quick){if(v===cur)return;
+async function go(v,quick){if(v===cur)return;if(!tabExiste(v))v='capri';if(v===cur)return;
   // 2.23: sin pantalla CONNECT (se sentía lenta); solo las rayas, más cortas, y nada en modo ligero
   seen.add(v);if(v==='relic')carga3D('relic3d.js');else if(v==='medico'||v==='ciberware')carga3D('holo3d.js');
   if(!document.body.classList.contains('ligero'))streaks(quick?200:260);cur=v;document.body.dataset.view=v;
-  nav.querySelectorAll('.t').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  nav.querySelectorAll('.t').forEach(b=>b.classList.toggle('on',b.dataset.v===v));nav.querySelector('#hMas')?.classList.toggle('on',!tabOn(v));
   document.querySelectorAll('.hview').forEach(s=>s.classList.toggle('on',s.id===SEC[v]));
   dispatchEvent(new CustomEvent('hud:view',{detail:{v,el:document.getElementById(SEC[v])}}));
   renderC();renderM();renderD();stats();mount3D();if(v==='capri')setTimeout(()=>document.getElementById('q')?.focus(),50);}
 document.addEventListener('visibilitychange',()=>document.body.classList.toggle('oculta',document.hidden));
 window.hudGo=go;window.hudView=()=>cur;
 nav.querySelectorAll('.t').forEach(b=>b.onclick=()=>go(b.dataset.v));
-const step=d=>{const i=VIEWS.findIndex(x=>x[0]===cur);go(VIEWS[(i+d+VIEWS.length)%VIEWS.length][0]);};
+// 2.33: pestañas visibles / en MÁS / apagadas (INGLÉS sin TOEFL)
+const VIS=()=>VIEWS.filter(([k])=>tabOn(k));
+function pintaTabs(){const u=uiPref();
+  nav.querySelectorAll('.htabs button.t[data-v]').forEach(b=>{const k=b.dataset.v;b.hidden=!tabOn(k);b.classList.toggle('apag',!tabExiste(k));});
+  // separadores: solo entre dos grupos distintos que quedaron a la vista
+  let prevG=null,sepPend=null;for(const el of nav.querySelector('.htabs').children){
+    if(el.classList.contains('gsep')){el.hidden=true;if(prevG)sepPend=el;continue;}
+    if(el.matches('button.t[data-v]')&&!el.hidden){const g=VGRP[el.dataset.v];if(sepPend&&g!==prevG)sepPend.hidden=false;sepPend=null;prevG=g;}}
+  const vis=VIS();vis.forEach(([k],i)=>{const b=nav.querySelector(`.htabs button.t[data-v="${k}"]`);if(b&&i<10)b.title=b.title.replace(/\(tecla \d\)|$/,'(tecla '+((i+1)%10)+')');});
+  const ocultas=VIEWS.filter(([k])=>!tabOn(k)&&tabExiste(k));const m=nav.querySelector('#hMas');
+  m.parentNode.hidden=!ocultas.length;
+  menu.innerHTML=ocultas.map(([k,n])=>`<button data-v="${k}">${vic(k)}${n}</button>`).join('')+'<button data-aj="1" class="aj">⚙ Elegir pestañas…</button>';
+  m.classList.toggle('on',!!ocultas.find(([k])=>k===cur));
+  if(!tabExiste(cur))go('capri',true);}
+window.hudTabs=pintaTabs;window.hudTabsDef=TABS_DEF;
+const menu=nav.querySelector('#hMenu');document.body.appendChild(menu); // fuera de la barra para que nada lo tape
+nav.querySelector('#hMas').onclick=e=>{e.stopPropagation();const r=e.currentTarget.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.left,innerWidth-200))+'px';menu.style.top=(r.bottom+2)+'px';menu.classList.toggle('on');};
+menu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;menu.classList.remove('on');
+  if(b.dataset.aj){window.capriAjustes?window.capriAjustes('Interfaz'):document.getElementById('bCfg')?.click();return;}go(b.dataset.v);});
+document.addEventListener('click',e=>{if(!e.target.closest?.('.hmas,.hmenu'))menu.classList.remove('on');});
+const step=d=>{const L=VIS(),i=L.findIndex(x=>x[0]===cur);go(L[(i+d+L.length)%L.length][0]);};
 nav.querySelector('#hPrev').onclick=()=>step(-1);nav.querySelector('#hNext').onclick=()=>step(1);
 addEventListener('keydown',e=>{const t=e.target;if(t.matches?.('input,textarea,select,[contenteditable]')||e.ctrlKey||e.altKey||e.metaKey)return;if(document.querySelector('.modal.show:not(.acoplado)'))return;
   if(e.key==='q'||e.key==='Q')step(-1);else if(e.key==='e'||e.key==='E')step(1);else if(e.key==='Escape'&&cur!=='capri')go('capri');
-  else if(/^[0-9]$/.test(e.key)&&VIEWS[(+e.key+9)%10])go(VIEWS[(+e.key+9)%10][0]);});
-document.body.dataset.view='capri';nav.querySelector('.t').classList.add('on');
+  else if(/^[0-9]$/.test(e.key)&&VIS()[(+e.key+9)%10])go(VIS()[(+e.key+9)%10][0]);});
+document.body.dataset.view='capri';nav.querySelector('.t').classList.add('on');pintaTabs();
 new MutationObserver(()=>{renderC();}).observe(document.querySelector('.dock'),{attributes:true,subtree:true,attributeFilter:['class']});
 })();
