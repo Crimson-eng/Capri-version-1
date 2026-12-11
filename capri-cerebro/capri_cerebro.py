@@ -38,8 +38,12 @@ try:  # 2.25: profe de TOEFL sin IA (módulo aparte)
     import toefl_offline
 except Exception:  # pragma: no cover
     toefl_offline = None
+try:  # 2.36: manos con Hermes Agent (opcional; si Hermes no está instalado, no hace nada)
+    import hermes_puente
+except Exception:  # pragma: no cover
+    hermes_puente = None
 
-VERSION = '1.4.0'
+VERSION = '1.5.0'
 PUERTO = 47824  # la app de escritorio usa 47823; el cerebro vive justo al lado
 ORIGENES = {  # páginas de Capri que pueden hablar con el cerebro desde el navegador
     'http://127.0.0.1:47823', 'http://localhost:47823', 'https://crimson-eng.github.io',
@@ -712,6 +716,13 @@ class Cerebro:
         self.pensando = False
         self.ingles = ingles_offline.Ingles(mem.carpeta) if ingles_offline else None
         self.toefl = toefl_offline.Toefl(mem.carpeta) if toefl_offline else None
+        # 2.36: manos (Hermes en tu PC) y su mundo (Hermes en tu máquina de laboratorio por SSH)
+        self.hermes = {}
+        if hermes_puente:
+            try:
+                self.hermes = {'pc': hermes_puente.Puente(mem.carpeta, log), 'mundo': hermes_puente.Puente(mem.carpeta, log, mundo=True)}
+            except Exception as ex:
+                log('no pude preparar las manos de Hermes:', ex)
         self._programar(primero=True)
 
     @property
@@ -753,6 +764,37 @@ class Cerebro:
                                                   {'role': 'model', 'text': '[' + estado_de(full) + '] ' + limpiar(full)}])[-60:]
         self.e['hist_ts'] = ahora_ms()
         self.mem.guardar()
+
+    # ---- 2.36: manos con Hermes Agent
+    def hermes_llaves(self):
+        c = self.cfg
+        return {'gemini': c.get('key', ''), 'groq': c.get('groq_key', ''), 'openrouter': c.get('openrouter_key', ''),
+                'claude': c.get('claude_key', '')}
+
+    def hermes_prender(self, cual):
+        p = self.hermes.get(cual)
+        if not p:
+            return {'ok': False, 'error': 'falta hermes_puente.py junto al cerebro'}
+        base = self.hermes['pc'].cfg if cual == 'mundo' else None
+        return p.prender(self.cfg.get('nombre') or 'Kiga', self.hermes_llaves(), self.cfg.get('ollama_modelo') or '', base=base)
+
+    def hermes_info(self):
+        if not self.hermes:
+            return {'ok': False, 'error': 'falta hermes_puente.py junto al cerebro'}
+        return {'ok': True, 'pc': self.hermes['pc'].info(), 'mundo': self.hermes['mundo'].info(),
+                'llaves': {k: bool(v) for k, v in self.hermes_llaves().items()}}
+
+    def hermes_arranque(self):
+        """Al prender el cerebro: levanta las manos que estaban prendidas."""
+        for cual in ('pc', 'mundo'):
+            p = self.hermes.get(cual)
+            if p and p.cfg.get('on') and hermes_puente.encontrar_hermes():
+                try:
+                    r = self.hermes_prender(cual)
+                    if not r.get('ok'):
+                        log('🖐 Hermes (%s) no prendió: %s' % (cual, r.get('error')))
+                except Exception as ex:
+                    log('🖐 Hermes (%s):' % cual, ex)
 
     # ---- quiz: reglas y, en lo que duden, la IA que tenga el cerebro (Gemini con tu key o Ollama)
     def quiz_con_ia(self, q):
@@ -806,6 +848,8 @@ class Cerebro:
                 self.cfg['modelos'] = [str(m)[:80] for m in c['modelos'][:40]]
             if 'key' in c and isinstance(c['key'], str):
                 self.cfg['key'] = c['key'].strip()[:200]
+            if isinstance(c.get('claude_key'), str):   # 2.36: para que las manos puedan pensar con Claude
+                self.cfg['claude_key'] = c['claude_key'].strip()[:300]
             for n in ('groq', 'openrouter'):   # 2.29: cerebros de respaldo (solo si dijiste «cerebro key sí»)
                 if isinstance(c.get(n + '_key'), str):
                     self.cfg[n + '_key'] = c[n + '_key'].strip()[:200]
@@ -1051,6 +1095,10 @@ def hacer_manejador(cb):
                 i['token'] = cb.cfg['token'] if self._local() else ''
                 i['recuerdos_lista'] = cb.e['mem']['hechos']
                 return self._enviar(200, i)
+            if ruta == '/api/hermes':
+                if not self._local():
+                    return self._enviar(403, {'error': 'solo desde esta PC'})
+                return self._enviar(200, cb.hermes_info())
             self._enviar(404, {'error': 'no existe'})
 
         def do_POST(self):
@@ -1130,6 +1178,10 @@ def hacer_manejador(cb):
                             return self._enviar(400, {'error': str(ex)[:200]})
                     if sub == '/pregunta':
                         return self._enviar(200, t.responder('toefl ' + str(d.get('texto') or '')) or {})
+                if ruta.startswith('/api/hermes/'):   # 2.36: manos con Hermes (solo desde esta PC)
+                    if not self._local():
+                        return self._enviar(403, {'error': 'solo desde esta PC'})
+                    return self._enviar(*api_hermes(cb, ruta[len('/api/hermes/'):], d))
                 if ruta == '/api/hablar_ya':
                     t = cb.latir(forzar=True)
                     return self._enviar(200, {'ok': bool(t), 'texto': t or ''})
@@ -1143,6 +1195,44 @@ def hacer_manejador(cb):
             self._enviar(404, {'error': 'no existe'})
 
     return H
+
+
+def api_hermes(cb, sub, d):
+    """2.36: /api/hermes/<sub>. Devuelve (código, cuerpo)."""
+    cual = 'mundo' if d.get('cual') == 'mundo' else 'pc'
+    p = cb.hermes.get(cual)
+    if not p:
+        return 501, {'error': 'falta hermes_puente.py junto al cerebro'}
+    if sub == 'cfg':
+        reinicia = p.poner(d)
+        if 'on' in d:
+            threading.Thread(target=(lambda: cb.hermes_prender(cual)) if d['on'] else p.apagar, daemon=True).start()
+        elif reinicia and p.vivo():
+            threading.Thread(target=lambda: (p.apagar(), cb.hermes_prender(cual)), daemon=True).start()
+        if cual == 'pc' and reinicia and cb.hermes['mundo'].vivo() and any(k in d for k in ('cerebro', 'modelo')):
+            m = cb.hermes['mundo']
+            threading.Thread(target=lambda: (m.apagar(), cb.hermes_prender('mundo')), daemon=True).start()
+        return 200, cb.hermes_info()
+    if sub == 'prender':
+        return 200, cb.hermes_prender(cual)
+    if sub == 'apagar':
+        return 200, p.apagar()
+    if sub == 'tarea':
+        if not p.vivo():
+            r = cb.hermes_prender(cual)
+            if not r.get('ok'):
+                return 503, {'error': r.get('error') or 'Hermes no está prendido'}
+        return 200, p.tarea(str(d.get('texto') or ''), str(d.get('contexto') or ''))
+    rid = str(d.get('id') or '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', rid):
+        return 400, {'error': 'id'}
+    if sub == 'run':
+        return 200, p.estado(rid, int(d.get('desde') or 0))
+    if sub == 'aprobar':
+        return 200, p.aprobar(rid, d)
+    if sub == 'parar':
+        return 200, p.parar(rid)
+    return 404, {'error': 'no existe'}
 
 
 def aplicar_cfg(cb, d):
@@ -1225,6 +1315,8 @@ def main(argv=None):
             except Exception as ex:
                 log('corazón:', ex)
     threading.Thread(target=corazon, daemon=True).start()
+    if cb.hermes:   # 2.36: las manos que dejaste prendidas
+        threading.Thread(target=cb.hermes_arranque, daemon=True).start()
 
     log('🧠 Cerebro de Capri %s vivo en http://127.0.0.1:%d/  (memoria en %s%s)'
         % (VERSION, a.puerto, a.datos, ', cifrada con tu usuario de Windows' if mem.cifrar else ''))
@@ -1241,6 +1333,11 @@ def main(argv=None):
         pass
     finally:
         mem.guardar()
+        for p in cb.hermes.values():
+            try:
+                p.apagar()
+            except Exception:
+                pass
         log('cerebro dormido. bye, choom.')
     return 0
 
