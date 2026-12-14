@@ -56,6 +56,10 @@ contextBridge.exposeInMainWorld('capriDesk', {
     enlace: () => ipcRenderer.invoke('tele:enlace'), nuevoCodigo: () => ipcRenderer.invoke('tele:nuevoCodigo'),
     pantallas: () => ipcRenderer.invoke('tele:pantallas'), abrirEn: (id) => ipcRenderer.invoke('tele:abrirEn', id), cerrarPantalla: (id) => ipcRenderer.invoke('tele:cerrarPantalla', id),
     estado: (e) => ipcRenderer.send('tele:estado', e), onPantalla: on('tele:pantalla'), onPantallas: on('tele:pantallas'), onAviso: on('tele:aviso') },
+  // 2.37 tu cuenta de Google: conectar una vez y pedirle cosas por nombre (los tokens se quedan en la app)
+  google: { estado: () => ipcRenderer.invoke('google:estado'), configurar: (d) => ipcRenderer.invoke('google:configurar', d),
+    conectar: () => ipcRenderer.invoke('google:conectar'), desconectar: () => ipcRenderer.invoke('google:desconectar'),
+    olvidar: () => ipcRenderer.invoke('google:olvidar'), hacer: (accion, args) => ipcRenderer.invoke('google:hacer', accion, args) },
   // sigilo (2.22): invisible al compartir pantalla, callada al presentar o en llamada, Ctrl+Alt+H para esconderla
   sigilo: { get: () => ipcRenderer.invoke('sigilo:get'), set: (patch) => ipcRenderer.invoke('sigilo:set', patch),
     ocultar: () => ipcRenderer.send('sigilo:ocultar'), onEstado: on('sigilo:estado') },

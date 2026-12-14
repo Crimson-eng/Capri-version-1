@@ -884,6 +884,31 @@ function vigilarPantallas() {
   screen.on('display-removed', (_e, d) => { cerrarPantalla(d.id); send('tele:pantallas', pantallas()); });
 }
 
+// ---------- 2.37: tu cuenta de Google (Gmail, Calendar, Tasks, Drive, Contactos) ----------
+// google.js guarda tu Client ID/secreto y la llave de acceso cifrados con safeStorage. Lo que manda, invita o borra
+// pregunta aquí con una ventana de Windows, así nada de la página (ni un correo con trampa) se la puede saltar.
+const { crearGoogle } = require('./google');
+const google = crearGoogle({
+  dir: app.getPath('userData'),
+  protegido: () => protegeOk(),
+  cifra: (s) => safeStorage.encryptString(s), descifra: (b) => safeStorage.decryptString(b),
+  abrir: (url) => shell.openExternal(url),
+  base: process.env.CAPRI_GOOGLE_PRUEBA ? JSON.parse(process.env.CAPRI_GOOGLE_PRUEBA) : undefined,
+  confirmar: async ({ titulo, texto, detalle, botones }) => {
+    const { dialog } = require('electron');
+    if (win && mode === 'desk') run('window.deskSay&&deskSay("¿me dejas? te pregunto en una ventanita",3500)');
+    const o = { type: 'question', title: titulo, message: texto, detail: detalle || '', buttons: botones, defaultId: botones.length - 1, cancelId: botones.length - 1, noLink: true };
+    const r = win && mode === 'full' && win.isVisible() ? await dialog.showMessageBox(win, o) : await dialog.showMessageBox(o);
+    return r.response;
+  },
+});
+ipcMain.handle('google:estado', () => google.estado());
+ipcMain.handle('google:configurar', (_e, d) => google.configurar(d || {}));
+ipcMain.handle('google:conectar', () => google.conectar());
+ipcMain.handle('google:desconectar', () => google.desconectar());
+ipcMain.handle('google:olvidar', () => google.olvidarTodo());
+ipcMain.handle('google:hacer', (_e, accion, args) => google.hacer(accion, args));
+
 ipcMain.on('retry', () => { if (win) { offline = false; ready = false; win.loadURL(deskURL()); } });
 
 app.whenReady().then(async () => {

@@ -1,7 +1,7 @@
 {
   "name": "capri-desktop",
   "productName": "Capri",
-  "version": "2.36.0",
+  "version": "2.37.0",
   "description": "Mini Capri rondando por tu escritorio",
   "author": "Kiga",
   "private": true,
@@ -24,6 +24,7 @@
       "main.js",
       "preload.js",
       "windows.js",
+      "google.js",
       "windows.ps1",
       "presenta.ps1",
       "tele/**",
