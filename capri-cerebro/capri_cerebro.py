@@ -776,7 +776,8 @@ class Cerebro:
         if not p:
             return {'ok': False, 'error': 'falta hermes_puente.py junto al cerebro'}
         base = self.hermes['pc'].cfg if cual == 'mundo' else None
-        return p.prender(self.cfg.get('nombre') or 'Kiga', self.hermes_llaves(), self.cfg.get('ollama_modelo') or '', base=base)
+        return p.prender(self.cfg.get('nombre') or 'Kiga', self.hermes_llaves(), self.cfg.get('ollama_modelo') or '', base=base,
+                         modelo_app=self.cfg.get('modelo') or '')
 
     def hermes_info(self):
         if not self.hermes:
