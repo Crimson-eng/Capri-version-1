@@ -76,6 +76,7 @@ function MicEnUso {
   return $null
 }
 
+$recortes = @('snippingtool', 'screenclippinghost', 'screensketch', 'sharex', 'lightshot', 'greenshot', 'snagit32', 'snagiteditor', 'snagitcapture')
 $last = ''
 $tick = 0
 while ($true) {
@@ -91,7 +92,8 @@ while ($true) {
   foreach ($v in $ventanas) {
     if ($v[1] -eq 'screenClass' -and $procs[$v[0]] -eq 'powerpnt') { $por = 'PowerPoint'; $tipo = 'presentacion'; break }
   }
-  if (-not $por -and $fg -ne $CapriPid -and ($estado -eq 2 -or $estado -eq 3 -or $estado -eq 4)) {
+  # 2.37.1: las herramientas de recorte tapan toda la pantalla un momento, pero eso no es presentar
+  if (-not $por -and $fg -ne $CapriPid -and ($estado -eq 2 -or $estado -eq 3 -or $estado -eq 4) -and -not ($recortes -contains $procs[[string]$fg])) {
     $n = $procs[[string]$fg]
     $por = if ($n -eq 'powerpnt') { 'PowerPoint' } elseif ($n) { $n } else { 'pantalla completa' }
     $tipo = if ($estado -eq 4) { 'presentacion' } else { 'pantalla' }

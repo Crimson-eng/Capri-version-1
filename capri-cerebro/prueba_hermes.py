@@ -79,6 +79,36 @@ class Puente(unittest.TestCase):
         self.assertEqual(m.cfg['ssh_host'], '192.168.1.50')
         self.assertEqual(m.cfg['ssh_user'], 'capri')
 
+    def test_gemini_plugin_o_puerta_openai(self):
+        # sin el plugin «google» (Hermes 1.0+): la puerta compatible con OpenAI, con el modelo del chat de Capri
+        self.assertEqual(self.p.preparar('Kiga', {'gemini': 'AIza-x'}, modelo_app='gemini-3.6-flash'), '')
+        y = leer(self.p, 'config.yaml')
+        self.assertIn('provider: "custom"', y)
+        self.assertIn(hp.GEMINI_OPENAI, y)
+        self.assertIn('default: "gemini-3.6-flash"', y)
+        self.assertIn('api_key: "AIza-x"', y)
+        # con el plugin instalado: el proveedor nativo «gemini» y la key en .env
+        os.makedirs(os.path.join(self.p.home, 'plugins', 'google'))
+        open(os.path.join(self.p.home, 'plugins', 'google', 'plugin.yaml'), 'w').close()
+        self.p.preparar('Kiga', {'gemini': 'AIza-x'}, modelo_app='gemini-3.6-flash')
+        y = leer(self.p, 'config.yaml')
+        self.assertIn('provider: "gemini"', y)
+        self.assertNotIn('api_key', y)
+        self.assertIn('GEMINI_API_KEY=AIza-x', leer(self.p, '.env'))
+        self.assertEqual(self.p.info()['gemini_via'], 'plugin')
+
+    def test_respeta_lo_que_escribe_hermes(self):
+        self.p.preparar('Kiga', {'gemini': 'k'})
+        with open(os.path.join(self.p.home, 'config.yaml'), 'a', encoding='utf-8') as f:
+            f.write('_config_version: 59\nplugins:\n  enabled:\n    - google\n_default_plugins_installed:\n  - google\n')
+        self.p.poner({'nivel': 'libre'})
+        self.p.preparar('Kiga', {'gemini': 'k'})
+        y = leer(self.p, 'config.yaml')
+        self.assertIn('_config_version: 59', y)
+        self.assertIn('    - google', y)
+        self.assertEqual(y.count('approvals:'), 1)
+        self.assertEqual(y.count('model:'), 1)
+
     def test_poner_dice_si_reiniciar(self):
         self.assertTrue(self.p.poner({'nivel': 'libre'}))
         self.assertFalse(self.p.poner({'nivel': 'libre'}))

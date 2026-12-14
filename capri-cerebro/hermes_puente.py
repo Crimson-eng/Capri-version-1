@@ -30,13 +30,17 @@ import urllib.error
 import urllib.request
 
 PUERTO = 8642
+# 2.37.1: desde Hermes 1.0 Gemini vive en el plugin oficial «google». Si no se puede instalar, Capri usa la puerta
+# compatible con OpenAI que Google ofrece para Gemini (proveedor «custom»).
+GEMINI_OPENAI = 'https://generativelanguage.googleapis.com/v1beta/openai'
+PROPIAS = ('model', 'approvals', 'terminal', 'gateway')   # lo demás de config.yaml es de Hermes y se respeta
 NIVELES = ('correa', 'equilibrada', 'libre')
 SIN_VENTANA = 0x08000000 if os.name == 'nt' else 0
 
 # cerebro que mueve las manos. Los chicos de 4 GB (GTX 1650) se equivocan mucho con herramientas: se avisa en Ajustes.
 CEREBROS = {
     'gemini': {'nom': 'Gemini', 'provider': 'gemini', 'env': 'GEMINI_API_KEY', 'modelo': 'gemini-2.5-flash'},
-    'claude': {'nom': 'Claude', 'provider': 'anthropic', 'env': 'ANTHROPIC_API_KEY', 'modelo': 'claude-sonnet-4-5'},
+    'claude': {'nom': 'Claude', 'provider': 'anthropic', 'env': 'ANTHROPIC_API_KEY', 'modelo': 'claude-sonnet-5-5'},
     'openrouter': {'nom': 'OpenRouter', 'provider': 'openrouter', 'env': 'OPENROUTER_API_KEY',
                    'base_url': 'https://openrouter.ai/api/v1', 'modelo': 'deepseek/deepseek-chat-v3-0324:free'},
     'groq': {'nom': 'Groq', 'provider': 'custom', 'base_url': 'https://api.groq.com/openai/v1',
@@ -174,7 +178,47 @@ class Puente:
     def url(self):
         return 'http://127.0.0.1:%d' % int(self.cfg.get('puerto') or PUERTO)
 
-    def preparar(self, nombre='Kiga', llaves=None, modelo_ollama='', base=None):
+    def tiene_plugin(self, nombre):
+        return os.path.isfile(os.path.join(self.home, 'plugins', nombre, 'plugin.yaml'))
+
+    def asegurar_plugin(self, exe, nombre, espera=240):
+        """Instala (una vez) un plugin oficial en la casa de Hermes de Capri. Hermes a veces ya lo está instalando solo
+        en su primer arranque: entonces solo espera a que termine. Devuelve True si quedó instalado."""
+        if self.tiene_plugin(nombre):
+            return True
+        env = dict(os.environ, HERMES_HOME=self.home, PYTHONIOENCODING='utf-8')
+        self.log('🖐 instalando el plugin «%s» de Hermes en la casa de Capri…' % nombre)
+        try:
+            with open(os.path.join(self.home, 'capri-gateway.log'), 'ab') as bit:
+                subprocess.run([exe, 'plugins', 'install', nombre, '--enable', '--yes-deps'], env=env, cwd=self.home,
+                               stdin=subprocess.DEVNULL, stdout=bit, stderr=subprocess.STDOUT, creationflags=SIN_VENTANA,
+                               timeout=espera)
+        except Exception as ex:
+            self.log('🖐 no pude instalar el plugin %s: %s' % (nombre, str(ex)[:160]))
+        fin = time.time() + espera
+        while not self.tiene_plugin(nombre) and time.time() < fin:
+            time.sleep(2)
+        return self.tiene_plugin(nombre)
+
+    def _config_ajena(self):
+        """Las secciones de config.yaml que escribió Hermes (versión, plugins…), tal cual, para no borrarlas."""
+        try:
+            with open(os.path.join(self.home, 'config.yaml'), encoding='utf-8') as f:
+                lineas = f.read().splitlines()
+        except OSError:
+            return []
+        fuera, guarda = [], False
+        for ln in lineas:
+            m = re.match(r'^([A-Za-z_][\w.-]*)\s*:', ln)
+            if m:
+                guarda = m.group(1) not in PROPIAS
+            elif ln and not ln[0].isspace() and not ln.startswith('-'):
+                guarda = False   # comentarios de arriba: los pone Capri de nuevo
+            if guarda:
+                fuera.append(ln)
+        return fuera
+
+    def preparar(self, nombre='Kiga', llaves=None, modelo_ollama='', base=None, modelo_app=''):
         """Escribe SOUL.md, config.yaml y .env de la casa de Hermes de Capri. Devuelve lo que falta (o '').
         base: en el mundo, la configuración de las manos de la PC (mismo cerebro y modelo)."""
         llaves = llaves or {}
@@ -183,7 +227,10 @@ class Puente:
                 self.cfg[k] = base.get(k, self.cfg.get(k))
         nivel = self.cfg['nivel'] if self.cfg.get('nivel') in NIVELES else 'equilibrada'
         cer = CEREBROS.get(self.cfg.get('cerebro')) or CEREBROS['gemini']
-        modelo = (self.cfg.get('modelo') or '').strip() or (modelo_ollama if self.cfg.get('cerebro') == 'ollama' else '') or cer['modelo']
+        if self.cfg.get('cerebro') == 'gemini' and not self.tiene_plugin('google'):
+            cer = dict(cer, provider='custom', base_url=GEMINI_OPENAI, env=None)   # sin plugin: la puerta tipo OpenAI de Google
+        modelo = ((self.cfg.get('modelo') or '').strip() or (modelo_ollama if self.cfg.get('cerebro') == 'ollama' else '')
+                  or (modelo_app if self.cfg.get('cerebro') == 'gemini' and str(modelo_app).startswith('gemini') else '') or cer['modelo'])
         key = (llaves.get(self.cfg.get('cerebro')) or '').strip()
         falta = ''
         if self.cfg.get('cerebro') != 'ollama' and not key:
@@ -220,6 +267,7 @@ class Puente:
         y += [
               'gateway:', '  api_server:', '    enabled: true', '    host: "127.0.0.1"', '    port: %d' % int(self.cfg.get('puerto') or PUERTO),
               '    model_name: "capri-manos"', '    max_concurrent_runs: 3']
+        y += self._config_ajena()
         with open(os.path.join(self.home, 'config.yaml'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(y) + '\n')
         env = ['# Lo escribe Capri. Llaves solo para la casa de Hermes de Capri.',
@@ -301,17 +349,23 @@ class Puente:
         except Exception:
             return False
 
-    def prender(self, nombre='Kiga', llaves=None, modelo_ollama='', esperar=90, base=None):
+    def prender(self, nombre='Kiga', llaves=None, modelo_ollama='', esperar=90, base=None, modelo_app=''):
+        self._ultimo_prender = ((nombre, llaves, modelo_ollama), {'esperar': max(esperar, 120), 'base': base, 'modelo_app': modelo_app})
         with self.lock:
             exe = encontrar_hermes()
             if not exe:
                 self.ultimo_error = 'Hermes no está instalado'
                 return {'ok': False, 'error': self.ultimo_error}
-            falta = self.preparar(nombre, llaves, modelo_ollama, base)
+            nuevo = False
+            if (base or self.cfg).get('cerebro') == 'gemini' and not self.tiene_plugin('google'):
+                nuevo = self.asegurar_plugin(exe, 'google')
+                if not nuevo:
+                    self.log('🖐 sin el plugin de Google: Gemini va por su puerta compatible con OpenAI')
+            falta = self.preparar(nombre, llaves, modelo_ollama, base, modelo_app)
             if falta:
                 self.ultimo_error = falta
                 return {'ok': False, 'error': falta}
-            if self.vivo():
+            if self.vivo() and not nuevo:
                 return {'ok': True, 'ya': True}
             if self.proc and self.proc.poll() is None:
                 _matar(self.proc)
@@ -354,7 +408,8 @@ class Puente:
         if not rid:
             raise RuntimeError('Hermes no aceptó la tarea: %s' % str(r)[:200])
         with self.lock:
-            self.runs[rid] = {'eventos': [], 'fin': False, 'ts': time.time()}
+            self.runs[rid] = {'eventos': [], 'fin': False, 'ts': time.time(), 'texto': texto, 'contexto': contexto,
+                              'log0': self._tam_log()}
             for v in [k for k, x in self.runs.items() if time.time() - x['ts'] > 6 * 3600]:
                 self.runs.pop(v, None)
         threading.Thread(target=self._escuchar, args=(rid,), daemon=True).start()
@@ -407,7 +462,50 @@ class Puente:
             if tipo in ('run.completed', 'run.failed', 'run.cancelled', 'run.interrupted'):
                 run['fin'] = True
 
+    def _tam_log(self):
+        try:
+            return os.path.getsize(os.path.join(self.home, 'capri-gateway.log'))
+        except OSError:
+            return 0
+
+    def _log_desde(self, pos):
+        try:
+            with open(os.path.join(self.home, 'capri-gateway.log'), 'rb') as f:
+                f.seek(pos)
+                return f.read(400000).decode('utf-8', 'replace')
+        except OSError:
+            return ''
+
+    def _reintentar(self, rid, run):
+        """Hermes instala solo lo que le falta a un cerebro (por ejemplo el paquete de Claude), pero hay que reiniciarlo:
+        lo reinicia y vuelve a mandar la misma tarea. La tarea vieja apunta a la nueva."""
+        try:
+            self.apagar()
+            args = getattr(self, '_ultimo_prender', None)
+            r = self.prender(*args[0], **args[1]) if args else {'ok': False}
+            if r.get('ok'):
+                nuevo = self.tarea(run.get('texto', ''), run.get('contexto', ''))['run_id']
+                with self.lock:
+                    run['alias'] = nuevo
+                return
+        except Exception as ex:
+            self.log('🖐 no pude reintentar:', ex)
+        with self.lock:
+            run['alias'] = ''
+
     def estado(self, rid, desde=0):
+        with self.lock:
+            run = self.runs.get(rid) or {}
+            alias = run.get('alias')
+        if alias:
+            r = self.estado(alias, max(0, int(desde) - run.get('corte', 0)))
+            r['total'] += run.get('corte', 0)
+            return r
+        if alias == '' or run.get('reintentando'):
+            if alias == '':
+                return {'status': 'failed', 'output': '', 'error': 'Hermes se reinició pero no pude volver a mandar la tarea',
+                        'pendientes': [], 'eventos': [], 'total': int(desde)}
+            return {'status': 'running', 'output': '', 'error': '', 'pendientes': [], 'eventos': [], 'total': int(desde)}
         try:
             st = self._http('GET', '/v1/runs/%s' % rid, t=8)
         except urllib.error.HTTPError as ex:
@@ -419,8 +517,19 @@ class Puente:
         pend = st.get('pending_controls') or []
         if not pend and st.get('status') == 'waiting_for_approval' and isinstance(st.get('approval'), dict):
             pend = [st['approval']]
-        return {'status': st.get('status'), 'output': st.get('output') or '', 'error': st.get('error') or '',
-                'pendientes': pend, 'eventos': nuevos, 'total': total}
+        estado, salida, error = st.get('status'), st.get('output') or '', st.get('error') or ''
+        if estado == 'failed' and run:
+            log = self._log_desde(run.get('log0', 0))
+            if 'restart Hermes to activate' in log and not run.get('reintento'):
+                self.log('🖐 Hermes instaló lo que le faltaba al cerebro; lo reinicio y repito la tarea')
+                with self.lock:
+                    run.update(reintento=True, reintentando=True, corte=total)
+                threading.Thread(target=self._reintentar, args=(rid, run), daemon=True).start()
+                return {'status': 'running', 'output': '', 'error': '', 'pendientes': [], 'eventos': nuevos, 'total': total}
+            if not (salida or error):   # Hermes no dijo por qué: el último error de su bitácora
+                errs = [ln for ln in log.splitlines() if ' ERROR ' in ln or 'Error:' in ln]
+                error = (errs[-1].split(' ERROR ', 1)[-1] if errs else 'Hermes no pudo con la tarea (mira datos/hermes/capri-gateway.log)')[:400]
+        return {'status': estado, 'output': salida, 'error': error, 'pendientes': pend, 'eventos': nuevos, 'total': total}
 
     def aprobar(self, rid, d):
         choice = d.get('choice') if d.get('choice') in ('once', 'session', 'always', 'deny') else 'deny'
@@ -439,5 +548,6 @@ class Puente:
                 'nivel': self.cfg['nivel'], 'cerebro': self.cfg['cerebro'], 'modelo': self.cfg.get('modelo', ''),
                 'on': bool(self.cfg.get('on')), 'auto': bool(self.cfg.get('auto')), 'error': self.ultimo_error,
                 'cerebros': {k: v['nom'] for k, v in CEREBROS.items()}, 'casa': self.home, 'mundo': self.mundo,
+                'gemini_via': 'plugin' if self.tiene_plugin('google') else 'openai',
                 **({'ssh_host': self.cfg.get('ssh_host', ''), 'ssh_user': self.cfg.get('ssh_user', ''), 'ssh_puerto': self.cfg.get('ssh_puerto', 22),
                     'llave_publica': self.llave_ssh()} if self.mundo else {})}

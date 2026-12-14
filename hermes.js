@@ -134,7 +134,7 @@ function pintaAj(){if(!$l('libSt'))return;const st=$l('libSt');
   $l('libNivTxt').textContent=(NIVEL[pc.nivel]||'')+': '+(NIVEL_TXT[pc.nivel]||'');
   const s=$l('libCer');s.innerHTML=Object.entries(pc.cerebros||{}).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');s.value=pc.cerebro;
   if(document.activeElement!==$l('libMod'))$l('libMod').value=pc.modelo||'';
-  $l('libMod').placeholder={gemini:'gemini-2.5-flash',claude:'claude-sonnet-4-5',openrouter:'deepseek/deepseek-chat-v3-0324:free',groq:'llama-3.3-70b-versatile',ollama:'el modelo de tu GPU'}[pc.cerebro]||'';
+  $l('libMod').placeholder={gemini:'el mismo Gemini de tu chat',claude:'claude-sonnet-5-5',openrouter:'deepseek/deepseek-chat-v3-0324:free',groq:'llama-3.3-70b-versatile',ollama:'el modelo de tu GPU'}[pc.cerebro]||'';
   const tieneK=pc.cerebro==='ollama'||info.llaves?.[pc.cerebro];
   $l('libKey').innerHTML=tieneK?'':`<span style="color:#ffb000">Mis manos aún no tienen tu key de ${esc(pc.cerebros?.[pc.cerebro]||pc.cerebro)}.</span> <button class="btn" id="libDarK" style="width:auto;padding:0 10px">Pasarle mis keys</button> <span style="opacity:.8">(se quedan solo en esta PC)</span>`;
   const dk=$l('libDarK');if(dk)dk.onclick=async()=>{dk.textContent='pasando…';await window.cerebroPyKey?.(true);setTimeout(()=>refresca(true),1500);};
