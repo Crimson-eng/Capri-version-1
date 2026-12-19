@@ -316,9 +316,13 @@ const ask2=async(parts,onText)=>{
         if(claudeOk()&&!window.cerebroSinGasto){try{return await claudeBrain(p2,onText);}catch(e2){if(esCorte(e2))throw e2;claudeFallo(e2);}}
         throw e;}}}
   let algo=false;
-  try{const t=await _ask(p2,x=>{algo=true;onText(x);});marca('nube');return t;}
-  catch(e){if(esCorte(e))throw e;const caido=e.status===429||e.status>=500||e.message==='NOKEY'||e instanceof TypeError;
-    const motivo=e.status===429?' (sin cupo)':e instanceof TypeError?' (sin internet)':e.status>=500?' (Google saturado, '+e.status+')':e.message==='NOKEY'?' (falta su key)':e.status?' ('+e.status+')':'';
+  try{// 2.37.2: si Gemini se colgó hace poco, la plática va directo a los de respaldo un rato (como con tu GPU lenta)
+    if(Date.now()<gemLentaHasta&&hayRespaldo(parts))throw Object.assign(new Error('LENTA'),{pausa:true});
+    const t=await _ask(p2,x=>{algo=true;onText(x);});marca('nube');gemLentaHasta=0;return t;}
+  catch(e){if(esCorte(e))throw e;const lenta=e.message==='LENTA';
+    if(lenta&&!e.pausa){gemLentaHasta=Date.now()+GEM_PAUSA;pinta();}
+    const caido=e.status===429||e.status>=500||e.message==='NOKEY'||e instanceof TypeError||lenta;
+    const motivo=e.status===429?' (sin cupo)':e instanceof TypeError?' (sin internet)':e.status>=500?' (Google saturado, '+e.status+')':e.message==='NOKEY'?' (falta su key)':e.pausa?' (se colgó hace un rato)':lenta?' (se quedó colgado, sin contestar)':e.status?' ('+e.status+')':'';
     if(!algo&&caido&&claudeOk()&&!window.cerebroSinGasto&&!parts.some(p=>p.inlineData&&/^audio/.test(p.inlineData.mimeType))){
       line('s','(Gemini no respondió; te contesto con Claude.)');try{return await claudeBrain(p2,onText);}catch(e2){if(esCorte(e2))throw e2;claudeFallo(e2);}}
     // 2.29: antes de caer al cerebro chico de tu GPU, los de respaldo en la nube (Groq y luego OpenRouter)
@@ -330,6 +334,13 @@ const ask2=async(parts,onText)=>{
     if(czAct.certeza)line('s','(Ojo: esto pedía certeza y mi cerebro chico es el menos confiable. Verifícalo, o pregúntame otra vez cuando vuelva Gemini.)');
     log('Gemini: '+(e.status||'')+' '+String(e.message).slice(0,120),'w');
     return local(p2,onText,{otro:false});}};
+// 2.37.2 — Gemini también tiene tope para empezar a contestar (antes podía colgarse 2.5 min y luego tronar sin probar a nadie más).
+// Lo normal es que suelte la primera palabra en 1–5 s; con fotos, PDFs, audio, estudio o documentos largos se le da más tiempo.
+const GEM_PAUSA=5*60e3;let gemLentaHasta=0;
+window.gemEspera=parts=>{const pesado=(parts||[]).some(p=>p.inlineData)||(cfg.study&&!!studyText())||window.lecturaPesada?.()>8000;
+  return pesado?75e3:czAct.certeza?40e3:25e3;};
+const hayRespaldo=parts=>sinFotos(parts)&&((claudeOk()&&!window.cerebroSinGasto)||nubesListas().length>0||(listo()&&cer.modo!=='gemini'));
+window.gemLenta=()=>Math.max(0,gemLentaHasta-Date.now());
 const _respond=respond;
 // la búsqueda en recuerdos arranca ya, en paralelo con las fuentes médicas y la biblioteca, en vez de esperar a que terminen
 respond=async(userText,extra,mode)=>{modoAct=mode||'user';if(mode!=='idle'&&mode!=='watch')pararFondo();preRec=recordar([{text:userText}]);try{return await _respond(userText,extra,mode);}finally{modoAct='user';preRec=null;guardaPlatica();}};
