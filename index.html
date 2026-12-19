@@ -906,7 +906,12 @@ async function streamModel(model,parts,onText){
   // 2.30 modo certeza (certeza.js): menos «creatividad» y un poquito de razonamiento, que tarda ~1 s más pero falla menos
   if(window.capriCzActual?.().certeza){gc.temperature=.3;if(tc?.thinkingLevel==='minimal')tc={thinkingLevel:'low'};else if(tc&&tc.thinkingBudget===0)tc={thinkingBudget:768};}
   if(tc)gc.thinkingConfig=tc;
-  const r=await fetch(API+'models/'+encodeURIComponent(model)+':streamGenerateContent?alt=sse',{method:'POST',signal:capriSenal(),headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
+  // 2.37.2: tope para la primera señal de Gemini. Antes no tenía: si Google se quedaba colgado (saturado, red rara) Capri
+  // esperaba los 2.5 min del vigilante y luego tronaba sin probar Claude, Groq, OpenRouter ni tu GPU. Ahora se corta y sigue otro.
+  const ac=new AbortController(),ext=capriSenal(),espera=window.gemEspera?.(parts)||25e3;
+  const tLenta=setTimeout(()=>ac.abort(new Error('LENTA')),espera);
+  try{
+  const r=await fetch(API+'models/'+encodeURIComponent(model)+':streamGenerateContent?alt=sse',{method:'POST',signal:ext?AbortSignal.any([ext,ac.signal]):ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
     body:(()=>{const sp=sistemaCapri(studyText());   // lo fijo en systemInstruction (Gemini lo guarda en caché solo); lo de ahorita, junto a la pregunta
       return JSON.stringify({systemInstruction:{parts:[{text:sp.fijo}]},contents:buildContents([...studyPdfParts(),{text:notaAhora(sp.ahora)},...parts]),generationConfig:gc});})()});
   if(!r.ok){const j=await r.json().catch(()=>({}));const e=new Error(j.error?.message||('Error '+r.status));e.status=r.status;
@@ -914,9 +919,12 @@ async function streamModel(model,parts,onText){
   const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='',finish='';
   while(true){const {value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
     while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!ln.startsWith('data:'))continue;
+      clearTimeout(tLenta);capriLatido();   // ya habló (aunque sea pensando): de aquí en adelante cuida el vigilante
       try{const j=JSON.parse(ln.slice(5));const c=j.candidates?.[0];if(c?.finishReason)finish=c.finishReason;
         const t=(c?.content?.parts||[]).filter(p=>!p.thought&&p.text).map(p=>p.text).join('');if(t){full+=t;onText(t);}}catch(_){}}}
   if(!full.trim())throw new Error(finish==='SAFETY'||finish==='PROHIBITED_CONTENT'?'SAFETY':'EMPTY');return full;}
+  catch(e){if(ac.signal.aborted&&!ext?.aborted){log('Gemini ('+model+') no dio señal en '+Math.round(espera/1000)+' s: lo corto','w');throw new Error('LENTA');}throw e;}
+  finally{clearTimeout(tLenta);}}
 // 2.28.1: Google a veces contesta 500/503 («model is overloaded») un rato. Antes eso iba directo a tu GPU sin reintentar
 // ni probar otro modelo de Gemini; ahora reintenta una vez y, si sigue, prueba otros modelos igual que cuando no hay cupo.
 const gemSaturado=e=>e?.status>=500&&e.status<600;
@@ -1075,6 +1083,7 @@ function showError(e){
   if(e.message==='NOKEY')m='La hermosa yo no tiene cerebro todavía~ Abre ⚙, pega tu API key y elige un modelo.';
   else if(e.status===429)m='Uff, choom, me quedé sin energía (límite del plan gratis de Google). Espera un ratito.';
   else if(e.status===400&&/key/i.test(e.message))m='Esa API key no funciona… revísala en ⚙.';
+  else if(e.message==='LENTA')m='Gemini se quedó colgado sin contestar y ningún otro cerebro pudo entrar. Pregúntame otra vez en un momento, o prende Groq/OpenRouter en Ajustes → Cerebros de respaldo.';
   else if(e.message==='SAFETY')m='…ese tema me lo bloquearon desde arriba. Ni la hermosa yo puede con eso.';
   else if(e instanceof TypeError)m='No pude conectarme a internet o a Google. Revisa tu conexión.';
   else m='Algo tronó: '+e.message;
