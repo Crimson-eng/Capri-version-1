@@ -908,7 +908,7 @@ async function streamModel(model,parts,onText){
   if(tc)gc.thinkingConfig=tc;
   // 2.37.2: tope para la primera señal de Gemini. Antes no tenía: si Google se quedaba colgado (saturado, red rara) Capri
   // esperaba los 2.5 min del vigilante y luego tronaba sin probar Claude, Groq, OpenRouter ni tu GPU. Ahora se corta y sigue otro.
-  const ac=new AbortController(),ext=capriSenal(),espera=window.gemEspera?.(parts)||25e3;
+  const ac=new AbortController(),ext0=capriSenal(),corte=window.capriGemCorte,ext=corte&&ext0?AbortSignal.any([ext0,corte]):corte||ext0,espera=window.gemEspera?.(parts)||25e3;   // 2.38: corte = perdió la carrera contra un respaldo
   const tLenta=setTimeout(()=>ac.abort(new Error('LENTA')),espera);
   try{
   const r=await fetch(API+'models/'+encodeURIComponent(model)+':streamGenerateContent?alt=sse',{method:'POST',signal:ext?AbortSignal.any([ext,ac.signal]):ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
@@ -1039,7 +1039,7 @@ function clean(s){return s.replace(/<<[^>]*(>>|$)/g,'').replace(/<$/,'').replace
 async function respond(userText,extra,mode){ // mode: user | watch | idle | voice
   busy=true;respMode=mode||'user';setState('pensando');core('THINKING');const t0=performance.now();let t1=0;bump();const P=pensarIni();
   const parts=[];if(extra)parts.push(...[].concat(extra));parts.push({text:userText});
-  let raw='',shown='',stateSet=false,heard=null,el=null,cur=null,speakBuf='',off=0,supp=false;
+  let raw='',shown='',stateSet=false,heard=null,el=null,cur=null,speakBuf='',off=0,supp=false,vozYa=false;
   fragNow=fragPick(mode);if(fragNow)dispatchEvent(new CustomEvent('capri:fragmento',{detail:fragNow.name}));const who=fragNow?'??? // '+fragNow.name.toUpperCase():(window.crimsonWho?.()||'CAPRI');let label=who;if(fragNow){store.set('fragLast',Date.now());log('ALERTA: fragmento '+fragNow.name+' fuera de control','w');}
   const ensureLine=()=>{if(!el){line('c',label);el=line('t','');cur=document.createElement('span');cur.className='cur';cur.innerHTML='&nbsp;';el.after(cur);}};
   const onText=t=>{if(P.ac.signal.aborted)return;P.ult=Date.now();P.hablo=true;raw+=t;
@@ -1054,7 +1054,9 @@ async function respond(userText,extra,mode){ // mode: user | watch | idle | voic
       stateSet=true;const st=m?m[1].toLowerCase():'sonrisa_traviesa';setState(TAGS.includes(st)?st:'sonrisa_traviesa');core('TALKING');if(fragNow)$('tag').textContent=who;
       t1=performance.now()-t0;log('respuesta en '+Math.round(t1)+' ms','g');raw=rest;}
     let body=clean(raw).replace(/^\s+/,'');if(mode==='voice'){if(body.startsWith('{')&&!body.includes('}'))return;if(heard&&heard.toLowerCase().startsWith(body.toLowerCase()))return;body=noEcho(body,heard);if(!body)return;}const add=body.slice(shown.length);if(!add)return;ensureLine();shown=body;el.textContent=shown.slice(off).replace(/^\s+/,'');term.scrollTop=1e9;showBubble(shown);
-    speakBuf+=add;const mm=[...speakBuf.matchAll(/[.!?…](\s)/g)];if(mm.length){const cut=mm[mm.length-1].index+1;speakChunk(speakBuf.slice(0,cut));speakBuf=speakBuf.slice(cut);}};
+    speakBuf+=add;const mm=[...speakBuf.matchAll(/[.!?…](\s)/g)];if(mm.length){const cut=mm[mm.length-1].index+1;speakChunk(speakBuf.slice(0,cut));speakBuf=speakBuf.slice(cut);vozYa=true;}
+    // 2.38: la primera vez no espera el punto: si ya hay una coma (o ; :) después de unas palabras, empieza a hablar ahí
+    else if(!vozYa&&speakBuf.length>=30){const cm=[...speakBuf.matchAll(/[,;:](\s)/g)].filter(x=>x.index>=24);if(cm.length){const cut=cm[0].index+1;speakChunk(speakBuf.slice(0,cut));speakBuf=speakBuf.slice(cut);vozYa=true;}}};
   try{// antes esto iba fuera del try: si fallaba, Capri se quedaba «pensando» para siempre
     if(window.medPrepare)try{await conCorte(medPrepare(mode==='user'?userText:''),P.ac.signal);}catch(e){if(esCorte(e))throw e;log('fuentes: '+String(e.message).slice(0,50),'w');}
     const full=await conCorte(ask(parts,onText),P.ac.signal);setOnline(true);absorbMem(full);M().visto=Date.now();store.set('mem',mem);let body=clean(full).trim();
@@ -1191,6 +1193,14 @@ async function send(v){v=v.trim();if(!v){if(window.capriHayAdjuntos?.())v='¿Qu�
   if(!extra&&watching&&/(ves|ver|pantalla|mira|checa|esto)/i.test(v)){const g=grab();if(g){extra={inlineData:{mimeType:'image/jpeg',data:g.b64}};lastSig=g.sig;}}
   await respond(v,extra,'user');if(watching)schedule();}
 q.addEventListener('keydown',e=>{if(e.key==='Enter'){const v=q.value;q.value='';send(v);}});
+// 2.38 — conexión tibia con Google: en cuanto empiezas a escribir se abre (o se mantiene abierta) la conexión con Gemini,
+// así al mandar no se gasta el saludo de red (DNS + cifrado, ~0.2–0.6 s). Cada ~50 min también deja lista la «pregunta de
+// permiso» del navegador (CORS) para la dirección exacta que usa Capri. No gasta tokens: son peticiones vacías.
+let gemTibia=0,gemPermiso=0;
+function calientaGemini(){if(!cfg.key||!cfg.model||busy||navigator.onLine===false)return;const now=Date.now();
+  if(now-gemPermiso>50*60e3){gemPermiso=gemTibia=now;fetch(API+'models/'+encodeURIComponent(cfg.model)+':streamGenerateContent?alt=sse',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:'{}'}).catch(()=>{});return;}
+  if(now-gemTibia>40e3){gemTibia=now;fetch(API+'models?pageSize=1&key='+encodeURIComponent(cfg.key)).catch(()=>{});}}
+q.addEventListener('input',()=>{if(q.value.trim().length>=2)calientaGemini();});
 
 // ================= AJUSTES Y BOTONES =================
 function syncLbl(){$('vRateV').textContent=(+$('cRate').value).toFixed(2);$('vPitchV').textContent=(+$('cPitch').value).toFixed(2);$('vSensV').textContent=$('cSens').value;}
@@ -1387,4 +1397,4 @@ if(DESK){if(cfg.key&&cfg.model)minimize();else expand();}
 autoConectar();
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="medico.js"></script><script src="ingles.js"></script><script src="manos.js"></script><script src="redaccion.js"></script><script src="crimson.js"></script><script src="tecnico.js"></script><script src="saber.js"></script><script src="clinica.js"></script><script src="mundo.js"></script><script src="expediente.js"></script><script src="biblioteca.js"></script><script src="rip.js"></script><script src="receta.js"></script><script src="lectura.js"></script><script src="vozlocal.js"></script><script src="vozid.js"></script><script src="voz.js"></script><script src="vozlab.js"></script><script src="grabadora.js"></script><script src="rvc.js"></script><script src="canto.js"></script><script src="certeza.js"></script><script src="adjuntos.js"></script><script src="cerebro.js"></script><script src="aprende.js"></script><script src="hilos.js"></script><script src="asocia.js"></script><script src="cerebropy.js"></script><script src="hermes.js"></script><script src="cuentas.js"></script><script src="hud.js"></script><script src="relic.js"></script><script src="toefl.js"></script><script src="sigilo.js"></script><script src="desk.js"></script><script src="interfaz.js"></script><script src="registro.js"></script><script src="vendor/qrcode.js"></script><script src="enlace.js"></script><script src="tele.js"></script><script src="azar-motor.js"></script><script src="azar.js"></script></body></html>
+<script src="medico.js"></script><script src="ingles.js"></script><script src="manos.js"></script><script src="redaccion.js"></script><script src="crimson.js"></script><script src="tecnico.js"></script><script src="saber.js"></script><script src="clinica.js"></script><script src="mundo.js"></script><script src="expediente.js"></script><script src="biblioteca.js"></script><script src="rip.js"></script><script src="receta.js"></script><script src="lectura.js"></script><script src="vozlocal.js"></script><script src="vozid.js"></script><script src="voz.js"></script><script src="vozlab.js"></script><script src="grabadora.js"></script><script src="rvc.js"></script><script src="canto.js"></script><script src="certeza.js"></script><script src="adjuntos.js"></script><script src="cerebro.js"></script><script src="aldia.js"></script><script src="aprende.js"></script><script src="hilos.js"></script><script src="asocia.js"></script><script src="cerebropy.js"></script><script src="hermes.js"></script><script src="cuentas.js"></script><script src="hud.js"></script><script src="relic.js"></script><script src="toefl.js"></script><script src="sigilo.js"></script><script src="desk.js"></script><script src="interfaz.js"></script><script src="registro.js"></script><script src="vendor/qrcode.js"></script><script src="enlace.js"></script><script src="tele.js"></script><script src="azar-motor.js"></script><script src="azar.js"></script></body></html>

@@ -22,6 +22,8 @@ async function ver(){
   pinta();if(ok&&cer.modelo&&cer.turbo&&cer.modo!=='gemini')calentar();return ok;}
 // Ollama puede tardar en despertar cuando Windows arranca: revisa seguido al principio y luego cada minuto
 setInterval(ver,60000);[1500,5e3,12e3,25e3,40e3].forEach(t=>setTimeout(ver,t));
+// 2.38 (aldia.js): después de actualizar un modelo en Ollama, se vuelve a cargar a la tarjeta y a leer su personalidad
+window.cerebroRefresca=()=>{caliente=0;prefijoGPU='';return ver();};
 
 // ---------- turbo GPU ----------
 // 1) El modelo se carga a la tarjeta en cuanto abres Capri (y se queda 2 h), así la primera respuesta no espera la carga.
@@ -138,7 +140,7 @@ function precargaGPU(){if(precargando||busy||!listo()||cer.modo==='gemini'||cer.
     .catch(()=>{}).finally(()=>{precargando=null;});}
 window.cerebroPrecarga=precargaGPU;
 {let tq=0;const qi=document.getElementById('q');qi?.addEventListener('input',()=>{clearTimeout(tq);if(qi.value.trim().length<2)return;
-  tq=setTimeout(()=>{precargaGPU();if(ok&&cer.emb&&cer.aprende&&Date.now()-embedVivo>100*60e3&&mems.some(m=>m.v))embed(['.']).catch(()=>{});},350);});}   // y despierta el buscador de recuerdos
+  tq=setTimeout(()=>{precargaGPU();window.cerebroPreRecuerdo(qi.value);},350);});}   // y saca ya el significado de lo que llevas escrito (despierta el buscador de recuerdos)   // y despierta el buscador de recuerdos
 async function local(parts,onText,opc={}){
   const otro=opc.otro??hayOtro();
   // 2.28.1: si Ollama aun así dice que no cupo (su conteo real es distinto), se vuelve a armar más chico en vez de tronar
@@ -232,7 +234,7 @@ async function nube1(id,modelo,parts,onText,apretar){const N=NUBES[id],lim=Math.
   const reserva=Math.min(N.max,Math.floor(lim/3)),{m2}=armaChat(parts,{lim,otro:false,frag:N.frag,reserva:reserva+100,hist:N.hist,empiezaTu:true,quien:N.nom+' (tope '+lim+' tokens)'});
   const body={model:modelo,messages:m2,stream:true,temperature:1,max_tokens:reserva};
   const headers={'Content-Type':'application/json','Authorization':'Bearer '+nc(id).key};if(id==='openrouter')headers['X-Title']='Capri';
-  const ac=new AbortController(),sg=[ac.signal];const ext=window.capriSenal?.();if(ext)sg.push(ext);
+  const ac=new AbortController(),sg=[ac.signal];const ext0=window.capriSenal?.(),corte=window.capriNubeCorte,ext=corte&&ext0?AbortSignal.any([ext0,corte]):corte||ext0;if(ext)sg.push(ext);   // 2.38: corte = perdió la carrera
   const tLenta=setTimeout(()=>ac.abort(new Error('LENTA')),piensaLargo(modelo)?Math.max(N.espera,90e3):N.espera);
   try{const r=await fetch(N.api+'chat/completions',{method:'POST',headers,body:JSON.stringify(body),signal:sg.length>1?AbortSignal.any(sg):sg[0]});
     if(!r.ok){const j=await r.json().catch(()=>({}));const e=new Error(j.error?.message||j.message||('Error '+r.status));e.status=r.status;e.espera=+r.headers.get('retry-after')||0;throw e;}
@@ -318,6 +320,7 @@ const ask2=async(parts,onText)=>{
   let algo=false;
   try{// 2.37.2: si Gemini se colgó hace poco, la plática va directo a los de respaldo un rato (como con tu GPU lenta)
     if(Date.now()<gemLentaHasta&&hayRespaldo(parts))throw Object.assign(new Error('LENTA'),{pausa:true});
+    if(puedeCarrera(parts)){const r=await carrera(p2,x=>{algo=true;onText(x);});if(r.quien==='g'){marca('nube');gemLentaHasta=0;}return r.t;}
     const t=await _ask(p2,x=>{algo=true;onText(x);});marca('nube');gemLentaHasta=0;return t;}
   catch(e){if(esCorte(e))throw e;const lenta=e.message==='LENTA';
     if(lenta&&!e.pausa){gemLentaHasta=Date.now()+GEM_PAUSA;pinta();}
@@ -327,7 +330,8 @@ const ask2=async(parts,onText)=>{
       line('s','(Gemini no respondió; te contesto con Claude.)');try{return await claudeBrain(p2,onText);}catch(e2){if(esCorte(e2))throw e2;claudeFallo(e2);}}
     // 2.29: antes de caer al cerebro chico de tu GPU, los de respaldo en la nube (Groq y luego OpenRouter)
     let probeNubes=false;
-    if(!algo&&caido&&sinFotos(parts)&&nubesListas().length){probeNubes=true;
+    if(e.nubesProbadas)probeNubes=true;   // ya corrieron en la carrera y tampoco pudieron
+    else if(!algo&&caido&&sinFotos(parts)&&nubesListas().length){probeNubes=true;
       try{return await respaldoNubes(p2,onText,'Gemini no respondió'+motivo);}catch(e2){if(esCorte(e2))throw e2;}}
     if(algo||!caido||!listo()||cer.modo==='gemini'||parts.some(p=>p.inlineData&&!(veGPU()&&/^image\//.test(p.inlineData.mimeType))))throw e;
     line('s',probeNubes?'(Tampoco contestó ningún cerebro de respaldo; te contesto con el de tu GPU.)':'(Gemini no respondió'+motivo+'; te contesto con el cerebro de tu GPU.)');
@@ -339,6 +343,42 @@ const ask2=async(parts,onText)=>{
 const GEM_PAUSA=5*60e3;let gemLentaHasta=0;
 window.gemEspera=parts=>{const pesado=(parts||[]).some(p=>p.inlineData)||(cfg.study&&!!studyText())||window.lecturaPesada?.()>8000;
   return pesado?75e3:czAct.certeza?40e3:25e3;};
+// 2.38 — CARRERA. Antes, si Gemini tardaba en soltar la primera palabra, Capri lo esperaba hasta 25 s (40 s con certeza)
+// y hasta entonces probaba Groq/OpenRouter. Ahora, si en unos segundos Gemini no ha dicho nada, arranca también el respaldo
+// y contesta el que hable primero; al otro se le corta. Gemini no pierde nada si es rápido (lo normal: 1–3 s).
+// Solo con texto (las nubes de respaldo no ven fotos, audio ni PDFs) y se apaga en Ajustes → Cerebros de respaldo.
+// Cuánto esperar antes de arrancar el respaldo lo aprende sola: mira qué tan rápido ha soltado Gemini la 1ª palabra en tus
+// últimas 30 respuestas (lo normal en tu PC y tu internet) y arranca el respaldo cuando ya va claramente más lento que eso.
+const CARRERA={charla:[3500,5e3,8e3],certeza:[6e3,9e3,12e3]};   // [mínimo, sin datos, máximo]
+function esperaCarrera(){const [lo,def,hi]=czAct.certeza?CARRERA.certeza:CARRERA.charla;
+  const L=store.get('relicMet',[]).filter(m=>m.pri>0&&!m.falla&&/gemini/i.test(m.cer||'')).slice(-30).map(m=>m.pri).sort((a,b)=>a-b);
+  if(L.length<6)return def;const p80=L[Math.floor(L.length*.8)];return Math.round(Math.min(hi,Math.max(lo,p80*(czAct.certeza?2.2:1.6))));}
+window.capriEsperaCarrera=esperaCarrera;
+const puedeCarrera=parts=>cer.carrera!==false&&sinFotos(parts)&&nubesListas().length>0&&!(cfg.study&&studyText())&&!(window.lecturaPesada?.()>8000)&&navigator.onLine!==false;
+async function carrera(p2,onText){const gAc=new AbortController(),nAc=new AbortController();let gana=null,nubeP=null,quienN='';
+  const PIERDE=()=>new DOMException('PIERDE','AbortError');
+  const de=q=>x=>{if(gana&&gana!==q)return;if(!gana){gana=q;(q==='g'?nAc:gAc).abort(PIERDE());
+      if(q==='n'){line('s','(Gemini tardaba; te contesta '+quienN+'.)');log('🏁 carrera: '+quienN+' habló primero que Gemini','y');gemLentaHasta=Date.now()+2*60e3;pinta();}}
+    onText(x);};
+  const lanza=()=>{if(gana)return;log('🏁 Gemini no ha dicho nada en '+Math.round(espera/1000)+' s: arranco también el respaldo y contesta el primero','y');window.capriLatido?.();
+    nubeP=(async()=>{let ult=null;window.capriNubeCorte=nAc.signal;
+      try{for(const id of nubesListas()){if(nAc.signal.aborted)break;quienN=NUBES[id].nom;let dijo=false;
+          try{return await nubePide(id,p2,x=>{dijo=true;de('n')(x);},czAct.certeza?prefCerteza:null);}
+          catch(e){if(nAc.signal.aborted||dijo||esCorte(e))throw e;nubeFallo(id,e);ult=e;}}
+        throw ult||new Error('SIN_NUBES');}
+      finally{if(window.capriNubeCorte===nAc.signal)window.capriNubeCorte=null;}})();
+    nubeP.catch(()=>{});};
+  const espera=esperaCarrera(),tm=setTimeout(lanza,espera);
+  window.capriGemCorte=gAc.signal;
+  try{const t=await _ask(p2,de('g'));clearTimeout(tm);if(!gana||gana==='g'){nAc.abort(PIERDE());if(nubeP)log('🏁 carrera: ganó Gemini','g');return {t,quien:'g'};}
+    return {t:await nubeP,quien:'n'};}
+  catch(e){clearTimeout(tm);
+    if(gana==='g'){nAc.abort(PIERDE());throw e;}                       // Gemini ya había hablado: su error manda
+    if(!gana&&esCorte(e)&&!gAc.signal.aborted)throw e;                 // cancelaste tú o saltó el vigilante
+    if(!nubeP){throw e;}                                               // Gemini falló rápido (sin cupo, 503…): sigue el camino de siempre
+    try{return {t:await nubeP,quien:'n'};}
+    catch(e2){if(gana==='n'||(esCorte(e2)&&!nAc.signal.aborted))throw e2;e.nubesProbadas=true;throw e;}}
+  finally{clearTimeout(tm);if(window.capriGemCorte===gAc.signal)window.capriGemCorte=null;}}
 const hayRespaldo=parts=>sinFotos(parts)&&((claudeOk()&&!window.cerebroSinGasto)||nubesListas().length>0||(listo()&&cer.modo!=='gemini'));
 window.gemLenta=()=>Math.max(0,gemLentaHasta-Date.now());
 const _respond=respond;
@@ -384,12 +424,19 @@ async function guardaPlatica(){if(!cer.aprende)return;const a=history.at(-1),u=h
   try{e.id=await tx('readwrite',s=>s.add(e));}catch(_){}mems.push(e);
   if(mems.length>20000){const viejo=mems.slice(0,2000).sort((a,b)=>((a.imp??1)-(b.imp??1))||(a.ts-b.ts))[0];mems=mems.filter(m=>m!==viejo);tx('readwrite',s=>s.delete(viejo.id)).catch(()=>{});}   // se va primero lo viejo y poco importante
   pinta();if(++nuevas>=6)setTimeout(destila,4000);}
+// 2.38: el «significado» de tu pregunta se saca mientras la escribes; al mandarla ya está listo y no suma espera
+const embQC=new Map();
+function embedQ(q,exacto){q=String(q).slice(-500);let p=embQC.get(q);if(p)return p;
+  // si mandaste antes de que alcanzara a leer las últimas letras, sirve el de lo que llevabas (casi la misma frase)
+  if(!exacto)for(const [k,v] of embQC)if(q.startsWith(k)&&k.length>=q.length*.85)return v;
+  p=embed([q]).catch(()=>null).then(v=>{if(!v)embQC.delete(q);return v;});embQC.set(q,p);if(embQC.size>12)embQC.delete(embQC.keys().next().value);return p;}
+window.cerebroPreRecuerdo=draft=>{if(!ok||!cer.emb||!cer.aprende||busy)return;const q=String(draft||'').trim();if(q.length<8||!mems.some(m=>m.v))return;embedQ(q,true);};
 async function recordar(parts){if(!cer.aprende||!mems.length)return '';
   const q=parts.filter(p=>p.text).map(p=>p.text).join(' ').slice(-500)||(history.at(-1)?.role==='user'?history.at(-1).text:'');
   if(q.length<8||modoAct==='watch')return '';
   const porDia=deDias(q);if(porDia)return porDia;
   const viejas=mems.filter(m=>Date.now()-m.ts>15*60e3);if(!viejas.length)return primeraDelDia();  // lo reciente ya va en la plática
-  let top=[];const qv=viejas.some(m=>m.v)?await embed([q]).catch(()=>null):null;
+  let top=[];const qv=viejas.some(m=>m.v)?await embedQ(q):null;
   if(qv?.[0])top=viejas.filter(m=>m.v&&m.v.length===qv[0].length).map(m=>[cos(qv[0],m.v),m]).filter(x=>x[0]>.5);
   else{const W=palabras(q);if(W.size)top=viejas.map(m=>{const P=palabras(m.t);let n=0;for(const w of W)if(P.has(w))n++;return [n/Math.sqrt(W.size*Math.max(1,P.size)),m];}).filter(x=>x[0]>.18);}
   top=top.map(([s,m])=>[s*(.85+.08*(m.imp??1)),m]).sort((a,b)=>b[0]-a[0]).slice(0,3);   // a igual parecido, gana lo importante
@@ -506,6 +553,7 @@ boxN.innerHTML=`<h3>Cerebros de respaldo <small style="font-weight:400">· Groq 
   <label>Modelo<select id="nuM_${id}"></select></label>
   <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn" id="nuL_${id}" style="width:auto;flex:1;padding:8px 10px">Cargar modelos</button><button class="btn" id="nuT_${id}" style="width:auto;flex:1;padding:8px 10px">▶ Probar ${N.nom}</button></div>
   <small id="nuO_${id}"></small></div>`;}).join('')}
+ <label>Carrera (2.38): si Gemini tarda más de lo normal (3.5–8 s, lo aprende de tus respuestas), arranca también el respaldo y contesta el primero<select id="nuCarrera"><option value="1">Sí (más rápida cuando Gemini se atora)</option><option value="0">No (siempre espera a Gemini)</option></select></label>
  <small>Groq: entra a <b>console.groq.com</b> → API Keys → Create. OpenRouter: <b>openrouter.ai</b> → Keys → Create (los modelos que terminan en <code>:free</code> no cuestan). Las keys se quedan solo en esta PC.</small>`;
 box.before(boxN);
 function pintaNubes(){for(const id of NUBES_ORDEN){const N=NUBES[id],c=nc(id),st=$('nuSt_'+id);if(!st)continue;
@@ -516,6 +564,7 @@ function pintaNubes(){for(const id of NUBES_ORDEN){const N=NUBES[id],c=nc(id),st
   const f=nubeFuera[id]||0;
   st.textContent=!c.key?'○ sin key':Date.now()<f?'✖ descansando '+Math.ceil((f-Date.now())/60e3)+' min (falló hace poco)':'● lista'+(nubeVio[id]?' · último que contestó: '+nubeVio[id]:'');
   st.style.color=!c.key?'var(--mut)':Date.now()<f?'#ffb000':'var(--grn)';}}
+$('nuCarrera').value=cer.carrera===false?'0':'1';$('nuCarrera').onchange=()=>{cer.carrera=$('nuCarrera').value==='1';save();};
 for(const id of NUBES_ORDEN){const N=NUBES[id];
   $('nuK_'+id).onchange=()=>{nc(id).key=$('nuK_'+id).value.trim();nubeFuera[id]=0;store.set('cfg',cfg);pintaNubes();};
   $('nuM_'+id).onchange=()=>{nc(id).modelo=$('nuM_'+id).value;nubeFuera[id]=0;store.set('cfg',cfg);pintaNubes();};

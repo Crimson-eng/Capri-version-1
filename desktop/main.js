@@ -242,7 +242,8 @@ app.on('before-quit', (e) => {
 const sesionCapri = () => BOVEDA_ON ? session.fromPartition('capri-ram') : session.defaultSession;
 // 2.29: cerebros de respaldo (Groq, OpenRouter). Capri les habla directo desde la página; si alguno dejara de mandar el
 // permiso CORS, aquí se lo ponemos (solo si falta: si se repite el navegador lo rechaza).
-const NUBES_URLS = ['https://api.groq.com/*', 'https://openrouter.ai/*'];
+// 2.38: registry.ollama.ai = de donde Capri lee qué versión tiene cada modelo de Ollama (aldia.js)
+const NUBES_URLS = ['https://api.groq.com/*', 'https://openrouter.ai/*', 'https://registry.ollama.ai/*'];
 const corsListo = new WeakSet();
 function corsNubes(ses) {
   if (corsListo.has(ses)) return; corsListo.add(ses);

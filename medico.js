@@ -99,12 +99,21 @@ async function pubmed(q){ // PubMed (resúmenes de artículos revisados por pare
 async function enLinea(q){const got=await Promise.allSettled([withTimeout(medlineplus(q),ONLINE_MS),withTimeout(pubmed(q),ONLINE_MS)]);
   const out=[];got.forEach((g,i)=>{if(g.status==='fulfilled')out.push(...g.value);else log((i?'PubMed':'MedlinePlus')+' no respondió','w');});return out;}
 
+// 2.38: MedlinePlus/PubMed se consultan mientras escribes (cuando ya suena a salud); al mandar, las fuentes ya están
+// y Capri no espera hasta 2.5 s antes de empezar a contestar. Lo que ya se buscó se reusa 15 min.
+const enLC=new Map(),normQ=q=>String(q).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9ñ ]+/g,' ').replace(/\s+/g,' ').trim();
+function enLineaQ(q,exacto){const k=normQ(q),now=Date.now();for(const [kk,v] of enLC)if(now-v.ts>15*60e3)enLC.delete(kk);
+  let c=enLC.get(k);if(!c&&!exacto)for(const [kk,v] of enLC)if(k.startsWith(kk)&&kk.length>=k.length*.85){c=v;break;}
+  if(c)return c.p;const p=enLinea(q).catch(()=>[]);enLC.set(k,{p,ts:now});if(enLC.size>20)enLC.delete(enLC.keys().next().value);return p;}
+{let tm=0;const qi=document.getElementById('q');qi?.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>{const q=qi.value.trim();
+  if(!med.on||!med.online||q.length<12||!SALUD.test(q)||navigator.onLine===false)return;const loc=search(q);if(loc.length&&loc[0].s>4)return;enLineaQ(q,true);},450);});}
 // ---------- lo que se le manda a Capri ----------
 window.medPrepare=async(q)=>{ctx=null;fuentes=[];if(!med.on||!q||q.length<4)return;const t0=performance.now();
   if(SALUD.test(q))dispatchEvent(new CustomEvent('med:pregunta',{detail:q}));
   const loc=search(q);const fuerte=loc.length&&loc[0].s>4;
   // solo busca en línea si la pregunta suena a salud: así un "hola" no espera a MedlinePlus/PubMed
-  const onl=med.online&&!fuerte&&SALUD.test(q)?await enLinea(q).catch(()=>[]):[];
+  // si no alcanzó a llegar mientras escribías, se espera máx. 1.2 s más; lo que llegue tarde queda guardado para la siguiente
+  const onl=med.online&&!fuerte&&SALUD.test(q)?await Promise.race([enLineaQ(q),new Promise(r=>setTimeout(()=>{log('MedlinePlus/PubMed tardan: contesto sin esperarlos','y');r([]);},1200))]):[];
   fuentes=[...loc.map(o=>({nombre:o.t.nombre,pag:o.t.pag,text:o.t.text})),...onl];
   if(fuentes.length)log('reservorio: '+fuentes.length+' fuente(s) en '+Math.round(performance.now()-t0)+' ms','g');
   ctx=fuentes.map((f,i)=>`[F${i+1}] ${f.nombre}${f.pag?', p. '+f.pag:''}${f.url?' ('+f.url+')':''}\n${f.text}`).join('\n\n');};
