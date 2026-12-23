@@ -213,7 +213,7 @@ function emisorDe(){const E={...C.emisor},X=ctx?.emisor||{};for(const k in X)if(
 window.recetaAbrir=(c={})=>{ctx=c;R=c.receta?JSON.parse(JSON.stringify(c.receta)):vacia();
   if(!c.receta&&c.pac)Object.assign(R.pac,c.pac);if(!c.receta&&c.dx)R.dx=c.dx;if(!R.folio)R.folio=folioNuevo();
   R.emisor=emisorDe();R.estudiante=C.estudiante||ctx?.estudiante||'';if(c.receta)R.revisada=false;
-  pinta();if(!c.receta&&c.tx&&!R.meds.length){$x('rxDict').value=c.tx;}};
+  pinta();if(!c.receta&&c.tx&&!R.meds.length){$x('rxDict').value=c.tx;if(c.auto)setTimeout(()=>ov?.querySelector('[data-a="redactar"]')?.click(),80);}};   // 2.40: desde el chat del expediente se redacta sola
 window.recetaCerrar=()=>{ov?.remove();ov=null;};
 window.ripRecetaDesde=(txt,extra={})=>window.recetaAbrir({...extra,tx:txt});
 function pinta(){if(!ov){ov=document.createElement('div');ov.className='rxo';document.body.appendChild(ov);eventos();}

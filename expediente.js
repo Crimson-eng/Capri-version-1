@@ -153,7 +153,7 @@ async function desbloquear(pass){const rec=await kv('readonly',s=>s.get('datos')
   try{const k=await derivar(pass,fromB64(rec.salt));ex=Object.assign(nuevo(),await abrirSello(rec,k));llave=k;sal=fromB64(rec.salt);toque();bit('abrió el expediente');return true;}catch(e){return false;}}
 async function crear(pass){sal=crypto.getRandomValues(new Uint8Array(16));llave=await derivar(pass,sal);ex=nuevo();bit('creó el expediente cifrado');await persistir();toque();}
 async function cambiarLlave(pass){sal=crypto.getRandomValues(new Uint8Array(16));llave=await derivar(pass,sal);bit('cambió la llave');await persistir();}
-function bloquear(motivo){if(!llave)return;window.recetaCerrar?.();ex=null;llave=null;vista={v:'lista'};pac=null;render();if(motivo)log('expediente: bloqueado ('+motivo+')','g');}
+function bloquear(motivo){if(!llave)return;window.recetaCerrar?.();chatLimpia();ex=null;llave=null;vista={v:'lista'};pac=null;render();if(motivo)log('expediente: bloqueado ('+motivo+')','g');}
 // ---------- código de recuperación y respaldo automático (se manejan desde la pestaña R.I.P) ----------
 // El código es una llave AES al azar que solo existe en el papel de Kiga. Aquí se guarda importada «solo para cifrar»:
 // con ella Capri sella una copia cada vez que guardas, pero no puede abrirla; para abrirla hay que teclear el código.
@@ -367,13 +367,25 @@ const css=document.createElement('style');css.textContent=`
 .ex .dict{border:1px solid var(--hc2);padding:10px;background:rgba(94,246,255,.03)}.ex .mini{font:11px var(--mono);background:none;border:1px solid #3b1418;color:#ffd9dc;padding:5px 9px;cursor:pointer}
 .ex .mini:hover{border-color:var(--hc);color:var(--hc)}.ex .lock{max-width:440px;margin:6vh auto;display:flex;flex-direction:column;gap:12px}
 .ex .ro{white-space:pre-wrap;border:1px solid #2a0d11;padding:8px 10px;background:#0a0506}.ex .add{border-left:2px solid var(--hg);padding:6px 10px;margin-top:4px}
-@media (max-width:820px){.ex{grid-template-columns:1fr}.ex .list{max-height:30vh}}`;document.head.appendChild(css);
+@media (max-width:820px){.ex{grid-template-columns:1fr}.ex .list{max-height:30vh}}
+@media (min-width:1100px){#vExp.conchat .ex{padding-right:420px}}
+.exc{position:fixed;right:18px;bottom:18px;z-index:60;font:13px/1.45 var(--mono);color:#ffd9dc}.exc .excp{display:none}.exc.on .exct{display:none}
+.exc .exct{background:#0a0506;border:1px solid var(--hc);color:var(--hc);font:600 12px var(--sans);letter-spacing:.12em;padding:10px 16px;cursor:pointer;box-shadow:0 0 18px rgba(94,246,255,.18)}
+.exc.on .excp{display:flex;flex-direction:column;width:min(400px,calc(100vw - 36px));height:min(560px,70vh);background:rgba(8,3,5,.97);border:1px solid var(--hc2);box-shadow:0 8px 40px rgba(0,0,0,.6)}
+.exc .exch{display:flex;align-items:center;gap:8px;padding:8px 10px 0}.exc .exch b{color:var(--hc);font:600 12px var(--sans);letter-spacing:.12em}.exc .sp{flex:1}
+.exc .exccx{padding:0 10px 6px;color:#a0565e;font-size:10.5px;border-bottom:1px solid #2a0d11}.exc .excm{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.exc .excb{max-width:88%;padding:7px 10px;white-space:normal;word-wrap:break-word}.exc .excb.u{align-self:flex-end;background:rgba(255,77,94,.12);border:1px solid #3b1418}
+.exc .excb.c{align-self:flex-start;background:rgba(94,246,255,.05);border-left:2px solid var(--hc)}.exc .excb .mini{margin-top:6px}
+.exc .exci{border-top:1px solid #2a0d11;padding:8px 10px;display:flex;flex-direction:column;gap:6px}.exc textarea{background:#0a0506;border:1px solid #3b1418;color:#ffe3e6;font:13px var(--mono);padding:7px 9px;resize:none;width:100%;box-sizing:border-box}
+.exc textarea:focus{outline:0;border-color:var(--hc)}.exc .row{display:flex;gap:8px;align-items:center}.exc .excs{color:var(--hg)}.exc .excpv{padding:0 10px 8px;color:#6e3a40;font-size:10px}
+.exc .mini{font:11px var(--mono);background:none;border:1px solid #3b1418;color:#ffd9dc;padding:5px 9px;cursor:pointer}.exc .mini:hover{border-color:var(--hc);color:var(--hc)}
+@media (max-width:600px){.exc{right:8px;bottom:8px}.exc.on .excp{width:calc(100vw - 16px);height:75vh}}`;document.head.appendChild(css);
 let sec=null,vista={v:'lista'},pac=null,dictP=null;
 const $e=id=>sec?.querySelector('#'+id);
 const H=html=>{sec.innerHTML=`<div class="ex">${html}</div>`;};
 function render(){if(!sec)return;
-  if(!ex){vLock();return;}
-  ({lista:vLista,pac:vPac,doc:vDoc,cfg:vCfg,bit:vBit}[vista.v]||vLista)();}
+  if(!ex){vLock();chatMonta();return;}
+  ({lista:vLista,pac:vPac,doc:vDoc,cfg:vCfg,bit:vBit}[vista.v]||vLista)();chatMonta();}
 function lado(){const ps=ex.pacs.slice().sort((a,b)=>(b.upd||b.ts)-(a.upd||a.ts));
   return `<div class="side"><div class="row"><h3>Expediente</h3><span class="sp"></span><button class="mini" data-a="lock" title="Bloquear ahora">🔒</button><button class="mini" data-a="cfg" title="Ajustes y privacidad">⚙</button></div>
    <div class="sub">${NOM} · cifrado local</div>
@@ -399,9 +411,9 @@ function vLista(){const falta=!ex.cfg.med?.nombre||!ex.cfg.est?.nombre;
    ${falta?`<div class="aviso">Falta configurar el establecimiento y el médico responsable (nombre completo y cédula). Toda nota lleva fecha, hora, nombre completo y firma de quien la elabora (5.10). <button class="mini" data-a="cfg">Configurar</button></div>`:''}
    <div class="aviso" style="color:#ffd9dc">Cómo funciona: crea al paciente con su ficha de identificación, luego abre un documento (historia clínica, nota de evolución…) y <b>dícta o pega todo lo que tengas</b>. Capri lo acomoda en los apartados de la ${NOM}, deja vacío lo que no dijiste y te marca lo que falta, abreviaturas, signos vitales raros y medicamentos sin dosis, vía o periodicidad. Tú revisas y firmas; firmado ya no se edita (5.11): se corrige con nota aclaratoria.</div>
    ${vista.nuevo?fNuevo():''}</div>`);}
-function fNuevo(){return `<fieldset><legend>Nuevo paciente <i>· ficha de identificación</i></legend>
-  <div class="g2">${FICHA.map(([k,l,r,t])=>t==='s'?`<label class="${r?'req':''}"><span>${l}</span><select data-f="${k}"><option></option><option>Mujer</option><option>Hombre</option><option>Intersexual</option></select></label>`
-    :`<label class="${r?'req':''}"><span>${l}</span><input data-f="${k}" ${t==='d'?'type="date"':''} ${k==='nexp'?`placeholder="vacío = ${esc('CAP-'+new Date().getFullYear()+'-'+String((ex.folio||0)+1).padStart(4,'0'))}"`:''}></label>`).join('')}</div>
+function fNuevo(){const pre=vista.pre||{};return `<fieldset><legend>Nuevo paciente <i>· ficha de identificación</i></legend>
+  <div class="g2">${FICHA.map(([k,l,r,t])=>t==='s'?`<label class="${r?'req':''}"><span>${l}</span><select data-f="${k}">${['','Mujer','Hombre','Intersexual'].map(o=>`<option ${pre[k]===o?'selected':''}>${o}</option>`).join('')}</select></label>`
+    :`<label class="${r?'req':''}"><span>${l}</span><input data-f="${k}" value="${esc(pre[k]||'')}" ${t==='d'?'type="date"':''} ${k==='nexp'?`placeholder="vacío = ${esc('CAP-'+new Date().getFullYear()+'-'+String((ex.folio||0)+1).padStart(4,'0'))}"`:''}></label>`).join('')}</div>
   <label class="ck" style="flex-direction:row;gap:8px;align-items:flex-start"><input type="checkbox" id="exCons" style="width:auto;margin-top:3px"><span>Le di al paciente (o a su representante) el aviso de privacidad y tengo su <b>consentimiento expreso y por escrito</b> para tratar sus datos de salud, o se trata de una urgencia.</span></label>
   <div class="row"><span class="sp"></span><button class="mini" data-a="cancel">Cancelar</button><button class="hbtn c" data-a="crear">Crear expediente del paciente</button></div><small class="warn" id="exNMsg"></small></fieldset>`;}
 function vPac(){const p=pac;if(!p)return vLista();const docs=(p.docs||[]).slice().sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora));
@@ -490,14 +502,16 @@ async function accion(a,el){toque();const p=pac;
   if(a==='cfg'){vista={v:'cfg'};return render();}
   if(a==='lista'||a==='cancel'){vista={v:p?'pac':'lista'};return render();}
   if(a==='bit'){vista={v:'bit'};return render();}
-  if(a==='nuevo'){pac=null;vista={v:'lista',nuevo:true};render();return sec.querySelector('[data-f="nombre"]')?.focus();}
+  if(a==='nuevo'){pac=null;vista={v:'lista',nuevo:true};chatPend=null;render();return sec.querySelector('[data-f="nombre"]')?.focus();}
   if(a==='crear'){const o={};sec.querySelectorAll('[data-f]').forEach(e=>o[e.dataset.f]=e.value.trim());
     const f=FICHA.filter(x=>x[2]&&x[0]!=='nexp'&&!o[x[0]]).map(x=>x[1]);if(f.length)return $e('exNMsg').textContent='Falta: '+f.join(', ')+'.';
     if(!$e('exCons').checked)return $e('exNMsg').textContent='Registra el aviso de privacidad y el consentimiento (o que es urgencia) para continuar.';
     if(o.curp&&!/^[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d$/i.test(o.curp))return $e('exNMsg').textContent='La CURP no tiene el formato correcto (18 caracteres).';
     if(o.fnac>hoyISO())return $e('exNMsg').textContent='La fecha de nacimiento es futura.';
     const n={id:uid(),...o,nexp:o.nexp||folio(),curp:(o.curp||'').toUpperCase(),consent:Date.now(),docs:[],hc:null,ts:Date.now(),upd:Date.now()};
-    ex.pacs.push(n);pac=n;bit('creó paciente',n);await persistir();vista={v:'pac'};return render();}
+    ex.pacs.push(n);pac=n;bit('creó paciente',n);await persistir();vista={v:'pac'};render();
+    if(chatPend){const t=chatPend;chatPend=null;chatOcupado=true;try{await chatProcesa(t);}catch(e){chatPush('c','No pude: '+e.message);}finally{chatOcupado=false;await persistir();chatPinta();}}
+    return;}
   if(a==='ficha'){vista={v:'pac',ficha:!vista.ficha};return render();}
   if(a==='guardaFicha'){sec.querySelectorAll('[data-f]').forEach(e=>{p[e.dataset.f]=e.value.trim();});p.curp=(p.curp||'').toUpperCase();p.upd=Date.now();bit('editó la ficha',p);await persistir();vista={v:'pac'};return render();}
   if(a==='borrarPac'){const anios=(Date.now()-ultimoActo(p))/(365.25*864e5);
@@ -581,19 +595,232 @@ function imprimir(p,docs){const E=ex.cfg.est||{};const w=window.open('','_blank'
 
 // ---------- receta (receta.js): se llena con el paciente y el tratamiento; se guarda cifrada aquí ----------
 const TXK=['tx','plan','ter','sug','cuid'];
-function abrirReceta(p,doc){if(!window.recetaAbrir)return alert('Falta receta.js');
+function abrirReceta(p,doc,txChat){if(!window.recetaAbrir)return alert('Falta receta.js');
   const ds=docsRec(p),conSV=ds.find(d=>SVmin.some(k=>d.c?.['sv_'+k])||d.c?.sv_peso),v=conSV?.c||{};
-  const fuente=doc&&TXK.some(k=>doc.c?.[k])?doc:ds.find(d=>TXK.some(k=>d.c?.[k]));const tx=fuente?TXK.map(k=>fuente.c[k]).filter(Boolean).join('\n'):'';
+  const fuente=doc&&TXK.some(k=>doc.c?.[k])?doc:ds.find(d=>TXK.some(k=>d.c?.[k]));const tx=txChat||(fuente?TXK.map(k=>fuente.c[k]).filter(Boolean).join('\n'):'');
   const M=ex.cfg.med||{},E=ex.cfg.est||{},est=/estudiante|alumn|intern|mip\b|pregrado/i.test(M.grado||'');
   const anios=p.fnac?Math.floor((Date.now()-new Date(p.fnac+'T12:00'))/(365.25*864e5)):null;
   bit('abrió receta',p);
   window.recetaAbrir({pac:{nombre:nombreDe(p),edad:edad(p),anios,sexo:p.sexo||'',peso:v.sv_peso||'',talla:v.sv_talla||'',ta:v.sv_ta||'',temp:v.sv_temp||'',fc:v.sv_fc||'',alergias:p.alergias||''},
-    dx:(doc?.c?.dx)||dxDe(p),tx,estudiante:est?M.nombre:'',
+    dx:(doc?.c?.dx)||dxDe(p),tx,auto:!!txChat,estudiante:est?M.nombre:'',
     emisor:{nombre:est?(M.valida||''):(M.nombre||''),ced:est?'':(M.cedula||''),esp:est?'':(M.grado||''),inst:E.inst||E.nombre||'',dom:[E.nombre,E.dom].filter(Boolean).join(', ')},
     toque,motor:ex.cfg.motor||'auto',nubeOk:ex.cfg.nubeOk,nubeSi:()=>{ex.cfg.nubeOk=true;},tapar:t=>tapar(t,p),recetas:()=>p.recetas||[],
     guardar:async(r,a)=>{if(!ex||!llave)throw new Error('expediente bloqueado');const q=ex.pacs.find(x=>x.id===p.id);if(!q)return;q.recetas=q.recetas||[];
       const i=q.recetas.findIndex(x=>x.id===r.id);r.ts=Date.now();if(i>=0)q.recetas[i]=r;else q.recetas.push(r);q.upd=Date.now();
       bit((a==='imprimir'?'imprimió':'guardó')+' receta '+r.folio,q);await persistir();if(vista.v==='pac'&&pac===q)render();}});}
+
+// ---------- 2.40: chat con Capri dentro del expediente ----------
+// Le platicas o le dictas y ella llena la historia clínica, las notas, la ficha y la receta del paciente que tienes abierto.
+// Es un chat APARTE del chat normal: no pasa por la memoria de Capri ni por sus cerebros de plática (Groq, OpenRouter, Claude).
+// Usa el mismo motor que «Capri, acomódalo»: tu GPU; si no está, Gemini solo con tu permiso y con los identificadores tapados.
+// Lo que trae etiqueta («Dx: …», «alergias: …», «TA 120/80») lo acomoda al instante y sin IA. Lo que escribe la IA se marca
+// en cian y las cifras o palabras que no dijiste en amarillo; cada cambio se puede deshacer. La plática se guarda cifrada
+// dentro del paciente (últimos 60 mensajes) y se borra de la pantalla al bloquear.
+const ETQ=[
+ ['f.alergias','alergias?|al[eé]rgic[oa] a'],['f.sangre','grupo sangu[ií]neo|grupo y rh|tipo de sangre'],['f.ocup','ocupaci[oó]n'],['f.escol','escolaridad'],['f.civil','estado civil'],
+ ['f.afil','derechohabiencia|afiliaci[oó]n'],['f.origen','originari[oa] de|lugar de origen|residencia'],['f.tel','tel[eé]fono|tel\\.?|celular'],['f.domicilio','domicilio|direcci[oó]n'],['f.curp','curp'],['f.resp','familiar responsable|responsable|tutor'],
+ ['interr','tipo de interrogatorio|interrogatorio|informante'],['ahf','ahf|antecedentes heredo[- ]?familiares|heredo[- ]?familiares'],['apnp','apnp|antecedentes personales no patol[oó]gicos|no patol[oó]gicos'],
+ ['app','app|antecedentes personales patol[oó]gicos|patol[oó]gicos'],['tox','toxicoman[ií]as|tabaquismo|alcoholismo|adicciones|tox'],['ago','ago|antecedentes gineco[- ]?obst[eé]tricos|gineco[- ]?obst[eé]tricos'],
+ ['pa','pa|padecimiento actual|padecimiento'],['ias','ias|interrogatorio por aparatos y sistemas|aparatos y sistemas'],['habitus','habitus exterior|habitus'],['cabeza','cabeza'],['cuello','cuello'],
+ ['torax','t[oó]rax'],['abdomen','abdomen|abd'],['miembros','miembros|extremidades'],['genitales','genitales'],['otra','exploraci[oó]n neurol[oó]gica|neurol[oó]gico|estado mental|otra exploraci[oó]n'],
+ ['estudios','estudios|laboratorios?|labs|gabinete|resultados'],['dx','dx|idx|diagn[oó]sticos?|impresi[oó]n diagn[oó]stica'],['pron','pron[oó]stico'],
+ ['tx','tx|tratamiento|plan|indicaciones|manejo|terap[eé]utica'],['motivo','motivo de (?:la )?consulta|motivo de (?:la )?atenci[oó]n|motivo de env[ií]o|motivo|mc'],['resumen','resumen'],['s','evoluci[oó]n|subjetivo'],
+];
+const reEtq=new RegExp('(^|[\\n.;])\\s*(?:'+ETQ.map(([,r])=>'('+r+')').join('|')+')\\s*:','gi');
+// «Dx: …, Plan: …» → {dx:'…',tx:'…'} y lo que quedó sin etiqueta
+function etiquetas(txt){const s=String(txt||''),hits=[];let m;reEtq.lastIndex=0;
+  while((m=reEtq.exec(s))){const i=m.slice(2).findIndex(Boolean);hits.push({k:ETQ[i][0],ini:m.index+m[1].length,fin:reEtq.lastIndex});}
+  const out={},libre=[s.slice(0,hits[0]?.ini??s.length)];
+  hits.forEach((h,i)=>{let v=s.slice(h.fin,hits[i+1]?.ini??s.length).trim();
+    if(h.k.startsWith('f.')){const c=v.search(/[.;\n](\s|$)/);if(c>=0){libre.push(v.slice(c+1));v=v.slice(0,c);}}   // la ficha: hasta el punto; lo demás sigue en la plática
+    else for(const re of Object.values(SVRE))v=v.replace(new RegExp(re.source,'gi'),' ').replace(/\s+([,.;])/g,'$1').replace(/[,;]\s*([,.;])/g,'$1');  // los signos van en su lugar
+    v=v.trim().replace(/^[,.;]\s*|[.;,]\s*$/g,'');if(v)out[h.k]=(out[h.k]?out[h.k]+'\n':'')+v;});
+  return {out,libre:libre.join(' ').trim()};}
+// si el documento no tiene ese apartado, el más parecido
+const SINON={pa:['s','resumen','motivo','solicita'],s:['pa','resumen'],resumen:['s','pa'],motivo:['s','pa','resumen','motegr'],tx:['plan','ter','sug','cuid','manejo'],
+ dx:['idx','dxf','dxpost','dxpre','crit'],estudios:['esttrans'],pron:[],ias:['s','resumen'],interr:[],ahf:[],app:['s','resumen'],apnp:[],tox:['s','resumen','idx'],ago:[]};
+const EXPL=['habitus','cabeza','cuello','torax','abdomen','miembros','genitales','otra'];
+function claveEn(tipo,k){const cs=new Set(camposDe(tipo).concat(extrasDe(tipo)).filter(f=>f[3]!=='sv').map(f=>f[0]));if(cs.has(k))return {k};
+  for(const o of SINON[k]||[])if(cs.has(o))return {k:o,pref:true};
+  if(EXPL.includes(k))for(const o of ['resumen','s','hallazgos'])if(cs.has(o))return {k:o,pref:true};return null;}
+const ETQNOM=Object.fromEntries(HC.flatMap(g=>g[2]).filter(f=>f[3]!=='sv').map(f=>[f[0],f[1].split(' (')[0]]));
+const TIPOS=[['voluntario',/egreso voluntario|alta voluntaria/i],['hc',/historia cl[ií]nica|\bhc\b/i],['evolucion',/nota de evoluci[oó]n|\bevoluci[oó]n\b|nota de seguimiento|\bsoap\b/i],
+ ['urgencias',/urgencias/i],['ingreso',/ingreso hospitalario|nota de ingreso/i],['interconsulta',/interconsulta/i],['referencia',/referencia|traslado/i],['preoperatoria',/pre-?operatori|prequir/i],
+ ['postoperatoria',/post-?operatori|posquir|postquir/i],['egreso',/nota de egreso|\balta\b|\begreso\b/i],['consentimiento',/consentimiento/i],['mp',/ministerio p[uú]blico/i]];
+const PIDE=/\b(haz|hazme|hacer|crea|cr[eé]ame|abre|ábreme|nueva|nuevo|empieza|inicia|llena|ll[eé]name|pasa(?:lo|la)?|en la|una|otra)\b/i;
+function tipoPedido(t){const x=String(t).slice(0,90);if(!PIDE.test(x))return null;for(const [k,re] of TIPOS)if(re.test(x))return k;return null;}
+const FIA=['alergias','sangre','ocup','escol','civil','afil','origen','etnia'];   // de la ficha, lo único que puede tocar la IA (lo que no identifica)
+let chatEl=null,chatSin=[],chatOcupado=false,chatPend=null,chatRec=null;
+const chatMsgs=()=>pac?(pac.chat=pac.chat||[]):chatSin;
+function chatPush(r,t,extra){const L=chatMsgs();L.push({r,t:String(t),ts:Date.now(),...extra});if(L.length>60)L.splice(0,L.length-60);}
+function chatCtx(){if(!pac)return 'sin paciente abierto';const d=vista.v==='doc'&&pac.docs.find(x=>x.id===vista.d);return nombreDe(pac)+(d?' · '+DOCS[d.tipo][0]+(d.firma?' (firmada)':''):'');}
+function chatPinta(){if(!chatEl)return;const L=chatMsgs(),m=chatEl.querySelector('#excM');chatEl.querySelector('#excCtx').textContent=chatCtx();
+  m.innerHTML=L.length?L.map((x,i)=>`<div class="excb ${x.r}">${esc(x.t).replace(/\n/g,'<br>')}${x.undo&&!x.undo.hecho?`<div><button class="mini" data-x="undo" data-i="${i}">↶ Deshacer</button></div>`:''}</div>`).join('')
+   :`<div class="excb c">Platícame o díctame lo del paciente y yo lo acomodo en su lugar. Por ejemplo:<br>«TA 120/80, FC 78, temp 36.8. Refiere cefalea de 2 días… Dx: migraña sin aura. Plan: paracetamol 500 mg vía oral cada 8 horas por 3 días. Hazle la receta.»<br><br>Con etiquetas («AHF: …», «Dx: …», «alergias: …») lo hago al instante y sin IA. También: «nuevo paciente María López García, 12/03/1990, mujer», «nota de evolución», «¿qué le falta?», «imprime».</div>`;
+  m.scrollTop=m.scrollHeight;}
+function chatMonta(){if(!sec)return;
+  if(!ex){chatEl?.remove();return;}
+  if(!chatEl){chatEl=document.createElement('div');chatEl.className='exc'+(localStorage.getItem('capri_expchat')==='1'?' on':'');
+    chatEl.innerHTML=`<button class="exct" data-x="abre" title="Platicar con Capri para llenar el expediente">◆ Capri</button>
+     <div class="excp"><div class="exch"><b>◆ Capri · expediente</b><span class="sp"></span><button class="mini" data-x="cierra" title="Minimizar">—</button></div><small id="excCtx" class="exccx"></small>
+      <div class="excm" id="excM"></div>
+      <div class="exci"><textarea id="excT" rows="3" placeholder="Platícame o díctame (Enter manda, Shift+Enter salta línea)"></textarea>
+      <div class="row"><button class="mini" data-x="mic" title="Dictar con el micrófono">🎙</button><small id="excS" class="excs"></small><span class="sp"></span><button class="hbtn c" data-x="manda">Mandar</button></div></div>
+      <small class="excpv">Este chat no entra a la memoria de Capri ni a sus pláticas. Motor: <span id="excMo"></span></small></div>`;
+    chatEl.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;e.stopPropagation();toque();const x=b.dataset.x;
+      if(x==='abre'||x==='cierra'){chatEl.classList.toggle('on',x==='abre');sec.classList.toggle('conchat',x==='abre');localStorage.setItem('capri_expchat',x==='abre'?'1':'0');if(x==='abre')setTimeout(()=>chatEl.querySelector('#excT')?.focus(),30);return;}
+      if(x==='manda')return chatManda();if(x==='mic')return chatDicta(b);if(x==='undo')return chatDeshaz(+b.dataset.i);});
+    chatEl.addEventListener('keydown',e=>{if(e.target.id==='excT'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();chatManda();}});
+    chatEl.addEventListener('input',e=>{e.stopPropagation();toque();});chatEl.addEventListener('change',e=>e.stopPropagation());}
+  const foco=document.activeElement?.id==='excT';sec.appendChild(chatEl);sec.classList.toggle('conchat',chatEl.classList.contains('on'));chatEl.querySelector('#excMo').textContent=motorTxt();chatPinta();if(foco)chatEl.querySelector('#excT').focus();}
+function chatLimpia(){chatSin=[];sec?.classList.remove('conchat');chatPend=null;if(chatRec){try{chatRec.stop();}catch(e){}}if(chatEl){chatEl.querySelector('#excT').value='';chatEl.remove();}}
+function chatDicta(btn){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return chatEl.querySelector('#excS').textContent='Aquí no se puede dictar; escribe.';
+  if(chatRec){chatRec.stop();return;}chatRec=new SR();chatRec.lang='es-MX';chatRec.continuous=true;chatRec.interimResults=false;const ta=chatEl.querySelector('#excT');btn.textContent='■';
+  chatRec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)ta.value+=(ta.value&&!/\s$/.test(ta.value)?' ':'')+e.results[i][0].transcript.trim()+'.';toque();};
+  chatRec.onend=()=>{chatRec=null;btn.textContent='🎙';};chatRec.start();}
+async function chatManda(){if(chatOcupado||!ex)return;const ta=chatEl.querySelector('#excT'),t=ta.value.trim();if(!t)return;if(chatRec)chatRec.stop();
+  ta.value='';chatOcupado=true;const s=chatEl.querySelector('#excS');s.textContent='Capri está acomodando…';
+  try{await chatProcesa(t);}catch(e){chatPush('c','No pude: '+e.message);}finally{chatOcupado=false;if(chatEl)chatEl.querySelector('#excS').textContent='';if(ex){if(pac)await persistir();chatPinta();}}}
+// ficha de un paciente nuevo: se lee SIN IA (son los datos que identifican: nunca salen de la PC)
+function fichaDe(t){const o={},s=String(t);let m;
+  if((m=s.match(/\b([A-Z][AEIOUX][A-Z]{2})(\d{2})(\d{2})(\d{2})([HMX])[A-Z]{5}[A-Z0-9]\d\b/i))){o.curp=m[0].toUpperCase();const y=+m[2];o.fnac=((y>new Date().getFullYear()%100?1900:2000)+y)+'-'+m[3]+'-'+m[4];o.sexo={H:'Hombre',M:'Mujer'}[m[5].toUpperCase()]||'';}
+  if((m=s.match(/(?:se llama|nombre(?: completo)?\s*:?|paciente(?: nuev[oa])?\s*:?|nuev[oa] paciente\s*:?)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?:de\s+(?:la\s+|los\s+)?)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,4})/))){
+    const w=m[1].split(/\s+/),ap=[];let i=w.length-1;while(i>0&&ap.length<2){let a=w[i];while(i-1>0&&/^(de|la|los|del)$/i.test(w[i-1])){a=w[i-1]+' '+a;i--;}ap.unshift(a);i--;}
+    if(ap.length<2&&w.length>=2){o.nombre=w.slice(0,w.length-ap.length).join(' ');}else o.nombre=w.slice(0,i+1).join(' ');o.ap1=ap[0]||'';o.ap2=ap[1]||'';if(!o.nombre){o.nombre=w[0];o.ap1=w[1]||'';o.ap2=w[2]||'';}}
+  if(!o.fnac&&(m=s.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/)))o.fnac=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  if(!o.fnac&&(m=s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)))o.fnac=m[0];
+  const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  if(!o.fnac&&(m=s.match(/\b(\d{1,2}) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre) (?:de |del )?(\d{4})/i)))o.fnac=m[3]+'-'+String(MES.indexOf(m[2].toLowerCase())+1).padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  if(!o.sexo){if(/\b(mujer|femenino|femenina|se[nñ]ora|ni[nñ]a)\b/i.test(s))o.sexo='Mujer';else if(/\b(hombre|masculino|var[oó]n|se[nñ]or|ni[nñ]o)\b/i.test(s))o.sexo='Hombre';}
+  if((m=s.match(/(?:expediente|exp\.?)\s*(?:n[uú]m\.?|no\.?)?\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)/i)))o.nexp=m[1];
+  const e=etiquetas(s).out;for(const k of ['alergias','sangre','ocup','escol','civil','afil','origen','tel','domicilio','resp'])if(e['f.'+k])o[k]=e['f.'+k];
+  return o;}
+const quitaFicha=t=>{let x=String(t).replace(/\b(nuev[oa] paciente|paciente nuev[oa]|registra(?:r)? (?:a )?(?:un|una) paciente)\b\s*:?/ig,'');
+  x=x.replace(/(?:se llama|nombre(?: completo)?\s*:?|paciente\s*:?)?\s*[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?:de\s+(?:la\s+|los\s+)?)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,4}/,m=>/^\s*(se llama|nombre|paciente)/i.test(m)||x.trim().startsWith(m.trim())?'':m)
+   .replace(/\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d\b/i,'')
+   .replace(/(?:naci[oó](?: el)?|fecha de nacimiento:?|f\.?\s?n\.?:?)?\s*(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre) (?:de |del )?\d{4})/ig,'')
+   .replace(/(?:expediente|exp\.?)\s*(?:n[uú]m\.?|no\.?)?\s*:?\s*[A-Z0-9-]*\d[A-Z0-9-]*/ig,'');
+  for(let k=0;k<3;k++)x=x.replace(/^[\s,.;:]+/,'').replace(/^(?:mujer|hombre|femenino|masculino)\b/i,'').replace(/([,.;])(\s*[,.;])+/g,'$1');
+  return x.trim();};
+function pacPorNombre(t){const T=' '+String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')+' ';let mejor=null,pts=0;
+  for(const p of ex.pacs){const ws=[p.nombre,p.ap1,p.ap2].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\s+/).filter(w=>w.length>=3);
+    const n=ws.filter(w=>T.includes(' '+w+' ')||T.includes(' '+w+',')||T.includes(' '+w+'.')).length;if(n>=2&&n>pts){pts=n;mejor=p;}else if(p.nexp&&T.includes(p.nexp.toLowerCase())){mejor=p;pts=9;}}
+  return mejor;}
+function nuevoDoc(p,t){const prev=t==='hc'&&p.docs.filter(x=>x.tipo==='hc').sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora))[0];
+  const d={id:uid(),tipo:t,fecha:hoyISO(),hora:horaAhora(),c:prev?JSON.parse(JSON.stringify(prev.c)):{},ts:Date.now()};
+  if(t==='referencia')d.c.envia=[ex.cfg.est?.nombre,ex.cfg.est?.dom].filter(Boolean).join(', ');if(t==='consentimiento'){d.c.titulo='Carta de consentimiento bajo información';d.c.medico=ex.cfg.med?.nombre||'';}
+  p.docs.push(d);bit('creó '+DOCS[t][0]+' (desde el chat)',p);return d;}
+// a qué documento va lo que dices: el que tienes abierto; si pides otro, ese; si no hay, la historia clínica (o una nota de evolución si ya hay historia)
+function destino(p,pedido){const abierto=vista.v==='doc'&&p.docs.find(x=>x.id===vista.d);
+  if(abierto&&!abierto.firma&&(!pedido||pedido===abierto.tipo))return {d:abierto};
+  const t=pedido||(p.docs.some(x=>x.tipo==='hc')?'evolucion':'hc');
+  const b=p.docs.filter(x=>x.tipo===t&&!x.firma).sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora))[0];
+  if(b&&(t==='hc'||b.fecha===hoyISO()))return {d:b};return {t,firmada:abierto?.firma?abierto:null};}
+async function chatIA(p,tipo,d,texto){const motor=ex.cfg.motor||'auto';if(motor==='manual')return null;
+  const cs=camposDe(tipo).concat(extrasDe(tipo)).filter(f=>f[3]!=='sv');
+  const ya=d?cs.filter(f=>String(d.c[f[0]]||'').trim()).map(f=>`${f[0]}: ${String(d.c[f[0]]).trim().slice(0,400)}`).join('\n').slice(0,3000):'';
+  const hist=(p.chat||[]).slice(-7,-1).map(m=>(m.r==='u'?'Médico: ':'Capri: ')+m.t.slice(0,500)).join('\n');
+  const sys=`Eres Capri, la asistente de documentación clínica de un médico en México (${NOM}). Platican en un chat dentro del expediente y tú llenas el documento «${DOCS[tipo][0]}» (numeral ${DOCS[tipo][1]}), la ficha del paciente y la receta, con lo que él te dice. Reglas estrictas:
+1. Usa SOLO lo que el médico dijo en el chat. No inventes ni completes diagnósticos, cifras, dosis, vías, horarios ni hallazgos. Si algo no viene, no lo pongas.
+2. En "campos" pon solo los apartados que cambian, con el TEXTO COMPLETO final de ese apartado: si ya tenía texto, lo que había más lo nuevo, o corregido si el médico pidió cambiarlo.
+3. Lenguaje técnico-médico, tercera persona, sin abreviaturas (5.11): expande solo las de significado único; las ambiguas déjalas y ponlas en "dudas".
+4. Los datos que identifican al paciente vienen tapados como [PACIENTE]: déjalos así. Los signos vitales los saco yo: no los pongas en "campos".
+5. Si menciona alergias, grupo y Rh, ocupación, escolaridad, estado civil, derechohabiencia, origen o grupo étnico, van en "ficha".
+6. Si da medicamentos o pide la receta, copia en "receta" el tratamiento tal cual lo dijo (medicamento, dosis, vía, frecuencia, duración e indicaciones).
+7. "respuesta": una o dos frases cortas para el médico (qué llenaste o qué te falta saber). No des diagnósticos ni consejos que no pidió.
+Apartados del documento (clave: descripción):
+${cs.map(f=>`- ${f[0]}: ${f[1]}`).join('\n')}
+Claves de "ficha": ${FIA.join(', ')}.
+Responde SOLO un JSON: {"respuesta":"","campos":{"clave":"texto"},"ficha":{},"receta":"","dudas":[]}`;
+  const user=tapar((hist?'Plática previa:\n'+hist+'\n\n':'')+(ya?'Lo que ya tiene el documento:\n'+ya+'\n\n':'')+'Lo que dice ahora el médico:\n"""\n'+texto+'\n"""',p);
+  let j=null,quien='tu GPU';
+  if((motor==='auto'||motor==='local')&&window.cerebroJSON)j=await window.cerebroJSON(sys,user).catch(e=>{log('expediente chat GPU: '+String(e.message).slice(0,50),'w');return null;});
+  if(!j){if(motor==='local')throw new Error('el cerebro de tu GPU no respondió y elegiste que nada salga de esta PC. Abre Ollama o usa etiquetas («Dx: …»), que no necesitan IA.');
+    if(!ex.cfg.nubeOk&&!confirm('El cerebro de tu GPU no está disponible.\n\n¿Mandar lo que escribiste en el chat del expediente a Google Gemini para acomodarlo? Antes de salir se tapan nombre, apellidos, CURP, domicilio, teléfonos, número de expediente y responsable.\n\n(Esto se queda guardado; lo cambias en ⚙ del expediente.)'))throw new Error('cancelado: no se mandó nada. Con etiquetas («Dx: …», «Plan: …») lo acomodo sin IA.');
+    ex.cfg.nubeOk=true;j=await gemini(sys,user);quien='Gemini (datos tapados)';}
+  bit('Capri acomodó lo del chat con '+quien,p);return {...j,quien};}
+async function chatProcesa(t,yaDicho){let dicho=!!yaDicho;const di=()=>{if(!dicho){dicho=true;chatPush('u',t);}};   // tu mensaje se guarda con el paciente al que va, no con otro
+  // ¿de qué paciente?
+  if(/\b(nuev[oa] paciente|paciente nuev[oa]|registra(?:r)? (?:a )?(?:un|una) paciente|alta de paciente)\b/i.test(t)||(!pac&&fichaDe(t).nombre&&!pacPorNombre(t))){
+    const f=fichaDe(t);if(vista.v==='doc')leeDoc();pac=null;di();vista={v:'lista',nuevo:true,pre:f};chatPend=quitaFicha(t);
+    const clin=etiquetas(chatPend).libre.replace(/\b(nuev[oa] paciente|paciente nuev[oa])\b/ig,'').replace(/[\d\/.-]{8,10}|\b(mujer|hombre|masculino|femenino)\b/ig,'').replace(/[\s,.;:]+/g,' ').trim();
+    if(clin.length<15&&!Object.keys(etiquetas(chatPend).out).some(k=>!k.startsWith('f.'))&&!Object.keys(signosDe(chatPend)).length)chatPend=null;
+    render();chatPush('c','Te dejé la ficha prellenada'+(f.nombre?' ('+[f.nombre,f.ap1,f.ap2].filter(Boolean).join(' ')+')':'')+'. Revisa que esté bien, completa lo que falte, marca el consentimiento y dale «Crear expediente del paciente».'+(chatPend?' En cuanto lo crees, acomodo en su historia clínica lo demás que me dijiste.':'')+' (Los datos que lo identifican los leí aquí, sin IA.)');return;}
+  if(!pac||(/\b(abre|ábreme|cambia a|pasa a|ve a|vamos con|con el paciente|con la paciente|expediente de)\b/i.test(t))){const q=pacPorNombre(t);
+    if(q&&q!==pac){if(vista.v==='doc')leeDoc();pac=q;vista={v:'pac'};bit('abrió expediente (desde el chat)',q);di();
+      const sobra=etiquetas(t).libre.replace(/\b(abre|ábreme|cambia a|pasa a|ve a|vamos con|con el paciente|con la paciente|el expediente de|expediente de|a)\b/ig,'');
+      const nom=[q.nombre,q.ap1,q.ap2].filter(Boolean);let r=sobra;for(const w of nom)r=r.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'ig'),'');
+      if(r.replace(/[\s,.;:]+/g,'').length<12&&!Object.keys(etiquetas(t).out).length&&!tipoPedido(t)){render();chatPush('c','Abrí a '+nombreDe(q)+'. ¿Qué le anoto?');return;}}
+    else if(!q&&!tipoPedido(t)&&/^\s*(abre|ábreme|cambia a|pasa a|ve a|vamos con)\b/i.test(t)&&t.length<70){di();chatPush('c','No encontré a ese paciente en tu expediente. Revisa el nombre o créalo con «nuevo paciente Nombre Apellido…».');return;}
+    else if(!pac){di();chatPush('c','¿De qué paciente es? Ábrelo en la lista de la izquierda, dime su nombre («abre a Juan Pérez») o «nuevo paciente Nombre Apellido, fecha de nacimiento, sexo».');return;}}
+  di();const p=pac;if(vista.v==='doc')leeDoc();
+  const pedido=tipoPedido(t),abierto=vista.v==='doc'&&p.docs.find(x=>x.id===vista.d);
+  // cosas que se resuelven sin IA
+  if(/\b(qu[eé] (?:le |me )?falta|qu[eé] le hace falta|est[aá] complet[ao])\b/i.test(t)&&!pedido){const d=abierto||docsRec(p).find(x=>!x.firma);
+    if(!d){chatPush('c','No hay ningún borrador abierto de '+nombreDe(p)+'.');return;}const f=faltan(camposDe(d.tipo),d.c);
+    chatPush('c',f.length?`A la ${DOCS[d.tipo][0].toLowerCase()} le faltan ${f.length} apartado(s) mínimos de la norma:\n• `+f.join('\n• '):`La ${DOCS[d.tipo][0].toLowerCase()} ya tiene todos los apartados mínimos. Revísala y fírmala con el botón «Firmar y sellar».`);return;}
+  if(/\bfirm(a|ala|alo|ar)\b/i.test(t)&&t.length<60){chatPush('c','La firma la pones tú con el botón «Firmar y sellar» de la nota: así queda claro que tú (o tu médico adscrito) la revisaste. Yo no firmo.');return;}
+  if(/\bimprim/i.test(t)&&t.length<60){if(abierto){bit('imprimió '+DOCS[abierto.tipo][0]+' (desde el chat)',p);await persistir();imprimir(p,[abierto]);chatPush('c','Abrí la impresión de la '+DOCS[abierto.tipo][0].toLowerCase()+'.');}
+    else{bit('imprimió el expediente completo (desde el chat)',p);await persistir();imprimir(p,p.docs.slice().sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)));chatPush('c','Abrí la impresión del expediente completo.');}return;}
+  const quiereRx=/\breceta\b/i.test(t);
+  // 1) lo que trae etiqueta y los signos vitales: al instante, sin IA
+  const E=etiquetas(t),sv=signosDe(t);let libre=E.libre;
+  for(const re of Object.values(SVRE))libre=libre.replace(new RegExp(re.source,'gi'),' ');
+  libre=libre.replace(/\b(hazle|hazme|haz|y|tambi[eé]n|la|una|el|su|de|nueva|nota|receta|m[eé]dica|historia cl[ií]nica|evoluci[oó]n|por favor|porfa|capri|ll[eé]nal[ao]|anota(?:le)?|ponle|en|con)\b/gi,' ').replace(/[\s,.;:°%]+/g,' ').trim();
+  const D=destino(p,pedido);let d=D.d,nuevo=false;
+  const tipo=d?.tipo||D.t;
+  // 2) lo que queda en plática libre: la IA (GPU; Gemini con datos tapados y con permiso)
+  let ia=null;if(libre.length>=12){ia=await chatIA(p,tipo,d,t);if(!ex||pac!==p)return;}
+  const cambios={},fcambios={},undo={pid:p.id,c:{},f:{}};const puestos=[],fpuestos=[],sobras=[];
+  const fuente=t+' '+(p.chat||[]).filter(m=>m.r==='u').slice(-6).map(m=>m.t).join(' ');
+  for(const [k,v] of Object.entries(E.out)){if(k.startsWith('f.'))fcambios[k.slice(2)]=v;else cambios[k]={v,etq:1};}
+  const F=new Set([...pals(fuente),...pals(expandir(fuente))]),noDijo=[];
+  if(ia){for(const [k,v] of Object.entries(ia.campos||{}))if(String(v||'').trim()&&!cambios[k])cambios[k]={v:String(v).trim()};
+    for(const [k,v] of Object.entries(ia.ficha||{}))if(FIA.includes(k)&&String(v||'').trim()&&!fcambios[k]){   // la ficha solo con palabras que sí dijiste
+      if(pals(v).every(w=>F.has(w)))fcambios[k]=String(v).trim();else noDijo.push((FICHA.find(f=>f[0]===k)?.[1]||k)+': '+v);}}
+  const hayDoc=Object.keys(cambios).length||Object.keys(sv).length;
+  if(hayDoc&&!d){d=nuevoDoc(p,tipo);nuevo=true;}
+  let amarillo=0;if(d){undo.did=d.id;undo.nuevo=nuevo;d.ia=d.ia||{};d.iaVal=d.iaVal||{};d.nuevas=d.nuevas||{};const v=d.c;
+    const conSV=camposDe(d.tipo).some(f=>f[3]==='sv');
+    for(const [k,x] of Object.entries(sv)){if(!conSV){sobras.push('signos vitales');break;}if(!('sv_'+k in undo.c))undo.c['sv_'+k]=v['sv_'+k];v['sv_'+k]=x;d.ia['sv_'+k]=1;}
+    if(conSV&&Object.keys(sv).length)puestos.push('signos vitales ('+Object.keys(sv).map(k=>({ta:'TA',fc:'FC',fr:'FR',temp:'temp.',spo2:'SpO₂',peso:'peso',talla:'talla'}[k])).join(', ')+')');
+    for(const [k0,{v:val,etq}] of Object.entries(cambios)){const c=claveEn(d.tipo,k0);if(!c){sobras.push(ETQNOM[k0]||k0);continue;}const k=c.k;
+      const viejo=String(v[k]||'').trim();let txt=c.pref&&etq?(ETQNOM[k0]||k0)+': '+val:val;
+      if(etq||c.pref){if(viejo&&!viejo.includes(txt))txt=viejo+'\n'+txt;else if(viejo)txt=viejo;}
+      if(txt===viejo)continue;if(!(k in undo.c))undo.c[k]=v[k];v[k]=txt;
+      const real=txt.replace(/\[PACIENTE\]/g,nombreDe(p)||'el paciente');v[k]=real;d.ia[k]=1;d.iaVal[k]=real;
+      if(!etq){const cn=cifrasNuevas(real,fuente+' '+viejo),pn=palabrasNuevas(txt,tapar(fuente+' '+viejo,p));if(cn.length||pn.length){d.nuevas[k]={c:cn,p:pn};amarillo++;}else delete d.nuevas[k];}
+      const nom=(camposDe(d.tipo).concat(extrasDe(d.tipo)).find(f=>f[0]===k)?.[1]||k).split(' (')[0];if(!puestos.includes(nom))puestos.push(nom);}
+    if(!Object.keys(d.nuevas).length)delete d.nuevas;d.dict=((d.dict||'')+'\n'+t).trim().slice(-6000);}
+  for(const [k,val] of Object.entries(fcambios)){const viejo=String(p[k]||'').trim();let x=val;if(k==='alergias'&&viejo&&!/^(negad|ninguna|no )/i.test(viejo)&&!viejo.toLowerCase().includes(val.toLowerCase()))x=viejo+', '+val;
+    if(x===viejo)continue;undo.f[k]=p[k];p[k]=k==='curp'?x.toUpperCase():x;fpuestos.push(FICHA.find(f=>f[0]===k)?.[1].split(' (')[0].split(' /')[0]||k);}
+  if(fpuestos.length){p.upd=Date.now();bit('editó la ficha (desde el chat)',p);}
+  // 3) receta
+  let rx='';if(quiereRx||String(ia?.receta||'').trim()){rx=String(ia?.receta||'').trim()||E.out.tx||'';}
+  const hecho=puestos.length||fpuestos.length;
+  if(d&&(puestos.length||nuevo)){vista={v:'doc',d:d.id};}
+  const msg=[];
+  if(D.firmada&&hayDoc)msg.push(`La ${DOCS[D.firmada.tipo][0].toLowerCase()} ya está firmada, así que lo puse en una ${DOCS[tipo][0].toLowerCase()} nueva (en borrador).`);
+  if(puestos.length)msg.push(`${nuevo?'Abrí una '+DOCS[d.tipo][0].toLowerCase()+' en borrador y llené':'Llené en la '+DOCS[d.tipo][0].toLowerCase()}: ${puestos.join(', ')}.`);
+  if(fpuestos.length)msg.push('En la ficha: '+fpuestos.join(', ')+'.');
+  if(sobras.length)msg.push('Esto no tiene lugar en la '+DOCS[tipo][0].toLowerCase()+' y no lo puse: '+[...new Set(sobras)].join(', ')+'.');
+  if(ia?.respuesta&&String(ia.respuesta).trim())msg.push(String(ia.respuesta).replace(/\[PACIENTE\]/g,nombreDe(p)).trim());
+  if(noDijo.length)msg.push('No puse en la ficha lo que no me dijiste: '+noDijo.join('; ')+'.');
+  if(amarillo)msg.push('⚠ En amarillo hay cosas que no me dijiste: revísalas antes de firmar.');
+  if(ia?.dudas?.length)msg.push('Dudas:\n• '+ia.dudas.map(String).join('\n• '));
+  if(hecho)msg.push(ia?`(Con ${ia.quien}. Lo marcado en cian lo puse yo.)`:'(Sin IA: con tus etiquetas.)');
+  if(!hecho&&!rx&&!msg.length){if(pedido&&!d){const nd=nuevoDoc(p,pedido);vista={v:'doc',d:nd.id};render();chatPush('c','Abrí una '+DOCS[pedido][0].toLowerCase()+' en borrador. Díctame lo que lleva.');await persistir();return;}
+    if(pedido&&d){vista={v:'doc',d:d.id};render();chatPush('c','Ahí está la '+DOCS[d.tipo][0].toLowerCase()+'. Díctame lo que lleva.');return;}
+    msg.push(libre.length<12?'No encontré nada que acomodar. Díctame datos clínicos o usa etiquetas como «Dx: …», «Plan: …», «alergias: …».':'No saqué nada que acomodar de eso.');}
+  if(hecho)await persistir();
+  render();chatPush('c',msg.join('\n'),hecho?{undo}:undefined);
+  if(rx||quiereRx){const dd=d||docsRec(p)[0]||null;chatPush('c',rx?'Abrí la receta y la estoy redactando con el tratamiento que dijiste. Revísala y márcala como revisada antes de imprimir.':'Abrí la receta con el tratamiento de la última nota.');chatPinta();await persistir();abrirReceta(p,dd,rx);}}
+async function chatDeshaz(i){const m=chatMsgs()[i];if(!m?.undo||m.undo.hecho)return;const u=m.undo,p=ex.pacs.find(x=>x.id===u.pid);if(!p)return;
+  const d=u.did&&p.docs.find(x=>x.id===u.did);if(d?.firma){chatPush('c','Esa nota ya está firmada: ya no se deshace; corrígela con una nota aclaratoria.');return chatPinta();}
+  if(vista.v==='doc'&&pac===p)leeDoc();
+  if(d){if(u.nuevo)p.docs=p.docs.filter(x=>x!==d);else for(const [k,v] of Object.entries(u.c)){if(v===undefined)delete d.c[k];else d.c[k]=v;if(d.ia)delete d.ia[k];if(d.nuevas)delete d.nuevas[k];}}
+  for(const [k,v] of Object.entries(u.f))p[k]=v??'';
+  u.hecho=true;bit('deshizo un cambio del chat',p);if(u.nuevo&&vista.d===u.did)vista={v:'pac'};await persistir();render();chatPush('c','Listo, lo dejé como estaba.');chatPinta();}
 
 // ---------- eventos ----------
 function montar(el){if(sec)return;sec=el;
@@ -630,5 +857,5 @@ const _send=send;
 send=async v=>{const k=(v||'').trim().toLowerCase();if(/^(expediente|expedientes)$/.test(k)&&!busy){line('u',v.trim());window.openExpediente();return;}
   await _send(v);if(k==='help')line('t','  expediente — Expediente clínico (NOM-004), cifrado, para personas reales');};
 // pruebas: funciones puras sin interfaz
-window.__expTest={resumenClinico,alarmas,alarmasSV,abreviaturas,expandir,revisaSV,revisaTx,faltan,camposDe,signosDe,cifrasNuevas,tapar,apartadosDe,edad,DOCS,HC};
+window.__expTest={etiquetas,fichaDe,tipoPedido,claveEn,destino,pacPorNombre,resumenClinico,alarmas,alarmasSV,abreviaturas,expandir,revisaSV,revisaTx,faltan,camposDe,signosDe,cifrasNuevas,tapar,apartadosDe,edad,DOCS,HC};
 })();
