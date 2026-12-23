@@ -38,7 +38,7 @@ const mono=buf=>{if(buf.numberOfChannels===1)return buf;const b=ctx().createBuff
   for(let k=0;k<buf.numberOfChannels;k++){const s=buf.getChannelData(k);for(let j=0;j<d.length;j++)d[j]+=s[j]/buf.numberOfChannels;}return b;};
 // a capela muy larga: el servidor recibe trozos de ~30 s (así no se cuelga con canciones de 4 min)
 async function convierteVoz(buf,op={}){const r=R();if(!r)throw new Error('falta rvc.js');const mo=r.motor();
-  if(mo==='servidor'?!r.listoSrv():!r.listoPagina())throw new Error(mo==='servidor'?'elige y confirma tu modelo en la pestaña RVC (servidor)':'carga tu modelo y ContentVec en la pestaña RVC');
+  if(mo==='servidor'?!r.listoSrv():!r.listoPagina())throw new Error(mo==='servidor'?'elige tu modelo en la pestaña RVC (servidor)':'carga tu modelo y ContentVec en la pestaña RVC');
   const tono=+cfg.canto.tono||0;
   if(mo!=='servidor')return r.convierte(mono(buf),ctx(),{motor:'pagina',tono,avance:op.avance});
   const L=Math.floor(buf.sampleRate*30),partes=[];
@@ -140,7 +140,6 @@ function pinta(){const r=R(),C=cfg.canto,mo=r?.motor(),ok=mo==='servidor'?r?.lis
    ${cfg.cantos.length?cfg.cantos.map(c=>`<div class="row" style="justify-content:space-between;gap:6px"><small style="flex:1">${esc(c.nombre)} · ${Math.floor(c.dur/60)}:${String(c.dur%60).padStart(2,'0')}</small>
      <button class="btn" data-cp="${c.id}" style="width:auto;padding:4px 10px">▶</button><button class="btn" data-cx="${c.id}" style="width:auto;padding:4px 10px">✕</button></div>`).join('')
      :'<small>Vacío. Lo que guardes aquí lo canta cuando le escribes «canta» o «canta NOMBRE».</small>'}</fieldset>
-  <small>Usa tu voz o voces con permiso. Una canción con derechos de autor cantada por Capri es para escucharla tú; no la publiques sin permiso.</small>
   <small id="caSt" style="white-space:pre-wrap"></small>`;
   const g=id=>document.getElementById(id),C2=cfg.canto;
   const carga=k=>async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;st('Leyendo '+f.name+'…');try{pista[k]=await dec(f);pista[k+'N']=f.name;if(k==='voz'&&!pista.resN)pista.resN=f.name.replace(/\.[^.]+$/,'');st('');}catch(err){st('No pude leer ese audio ('+String(err.message||err).slice(0,80)+'). Prueba WAV o MP3.');}pinta();};
