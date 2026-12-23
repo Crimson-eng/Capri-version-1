@@ -6,7 +6,7 @@
 //   1) ContentVec (vec-768-layer-12.onnx, se baja una vez) saca «qué se dijo» del audio a 16 kHz
 //   2) el tono (f0) se mide aquí mismo con YIN, a 100 cuadros por segundo
 //   3) el sintetizador del modelo RVC v2 exportado a ONNX junta las dos cosas con el timbre nuevo
-// Solo modelos legales: tu voz, la de alguien que dio permiso, o con licencia que lo permita. Capri lo pide al cargarlos.
+// 2.38.1: sin avisos ni casillas: eliges el modelo y se usa (uso personal de Kiga).
 (()=>{
 const DIR='vendor/piper/';
 const VEC='contentvec-768.onnx';
@@ -82,8 +82,8 @@ const srvUrl=r=>String(cfg.rvcUrl||'http://127.0.0.1:5050').replace(/\/+$/,'')+r
 let srv={ok:false,modelos:[],separar:false,visto:0};
 async function srvEstado(ms=2500){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);const r=await fetch(srvUrl('/estado'),{signal:c.signal});clearTimeout(t);
     srv={...(await r.json()),visto:Date.now()};}catch(e){srv={ok:false,modelos:[],separar:false,visto:Date.now(),error:e.name==='AbortError'?'no contesta':String(e.message||e)};}return srv;}
-const permitido=n=>!!cfg.rvcPermisos[n];
-async function convierteSrv(buf,ctx,op={}){const S=cfg.rvcSrv,m=op.modelo||S.modelo;if(!m)throw new Error('elige un modelo del servidor');if(!permitido(m))throw new Error('falta confirmar de dónde viene la voz de «'+m+'»');
+const permitido=n=>!!n; // 2.38.1: ya no se pide confirmar el origen
+async function convierteSrv(buf,ctx,op={}){const S=cfg.rvcSrv,m=op.modelo||S.modelo;if(!m)throw new Error('elige un modelo del servidor');
   const q=new URLSearchParams({modelo:m,tono:String(op.tono??(+cfg.rvcTono||0)),metodo:op.metodo||S.metodo,indice:String(op.indice??S.indice),protect:String(op.protect??S.protect),
     autotune:op.autotune?'1':'0',fuerza:String(op.fuerza??1)});
   const r=await fetch(srvUrl('/convertir?'+q),{method:'POST',headers:{'Content-Type':'audio/wav'},body:bufWav(buf)});
@@ -113,10 +113,10 @@ const casa=document.createElement('div');casa.hidden=true;document.body.appendCh
 const box=document.createElement('div');box.id='rvcBox';box.className='rvz';casa.appendChild(box);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const st=t=>{const e=document.getElementById('rvSt');if(e)e.textContent=t;};
-function pinta(){const M=cfg.rvcModelos,SV=motor()==='servidor',D=window.capriDesk?.rvc,SM=srv.modelos||[],sel=cfg.rvcSrv.modelo,selOk=permitido(sel);
+function pinta(){const M=cfg.rvcModelos,SV=motor()==='servidor',D=window.capriDesk?.rvc,SM=srv.modelos||[],sel=cfg.rvcSrv.modelo;
   if(SV&&Date.now()-srv.visto>5000)srvEstado().then(pinta);
   box.innerHTML=`<h3>RVC <small style="font-weight:400">· cambia el timbre de la voz de tu PC</small></h3>
-  <small>La voz de tu PC dice la frase y el modelo RVC la convierte a la voz con la que se entrenó. Solo modelos <b>legales</b>: tu voz, la de alguien que te dio permiso, o con licencia que lo permita.</small>
+  <small>La voz de tu PC dice la frase y el modelo RVC la convierte a la voz con la que se entrenó.</small>
   <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap">
    <button class="btn" data-mo="pagina" style="width:auto;flex:1;padding:8px 10px;${SV?'opacity:.55':'border-color:var(--yel)'}">En la página <small>(.onnx · sin instalar)</small></button>
    <button class="btn" data-mo="servidor" style="width:auto;flex:1;padding:8px 10px;${SV?'border-color:var(--yel)':'opacity:.55'}">Servidor con Applio <small>(.pth + .index · mejor)</small></button></div>
@@ -130,12 +130,9 @@ function pinta(){const M=cfg.rvcModelos,SV=motor()==='servidor',D=window.capriDe
     <small>Busca Applio en tu carpeta de usuario, Escritorio, Descargas o C:\\Applio. ¿Está en otro lado? <a href="#" id="rvSrvElige">Elegir la carpeta de Applio</a>.</small>`
    :`<small>Arráncalo en tu PC con <b>iniciar_rvc_windows.bat</b> (o iniciar_rvc.sh) y pulsa <a href="#" id="rvSrvRev">revisar</a>. Pasos en capri-rvc.md.</small>`}
    <label>Dirección<input id="rvUrl" value="${esc(cfg.rvcUrl)}"></label>
-   ${SM.length?`<label>Tu modelo<select id="rvSrvMod"><option value="">— elige —</option>${SM.map(m=>`<option value="${esc(m.nombre)}" ${m.nombre===sel?'selected':''}>${esc(m.nombre)} · ${m.mb} MB${m.index?' · con índice':' · sin índice'}${permitido(m.nombre)?'':' · sin confirmar'}</option>`).join('')}</select></label>`
+   ${SM.length?`<label>Tu modelo<select id="rvSrvMod"><option value="">— elige —</option>${SM.map(m=>`<option value="${esc(m.nombre)}" ${m.nombre===sel?'selected':''}>${esc(m.nombre)} · ${m.mb} MB${m.index?' · con índice':' · sin índice'}</option>`).join('')}</select></label>`
      :srv.ok?'<small>No hay modelos todavía. Pon tu <b>.pth</b> (y su <b>.index</b>) en «📂 Mis modelos» o entrénalo en Applio (sale en Applio/logs) y pulsa revisar.</small>':''}
-   ${sel&&!selOk?`<div class="rvz" style="border:1px dashed #c96a73;padding:8px">
-     <label>¿De quién es esta voz y con qué permiso?<input id="rvSrvOri" placeholder="ej. mi propia voz · voz de Ana, con su permiso · licencia CC BY"></label>
-     <label class="ck"><input type="checkbox" id="rvSrvOk"> Confirmo que es mi voz, que su dueña/dueño me dio permiso, o que su licencia lo permite. No es la voz de una actriz, personaje o persona sin su permiso.</label>
-     <button class="btn" id="rvSrvConf" style="width:auto;padding:8px 10px">Confirmar</button></div>`:sel?`<small>Origen: ${esc(cfg.rvcPermisos[sel].origen)}</small>`:''}
+   ${sel&&cfg.rvcPermisos[sel]?.origen?`<small>Origen: ${esc(cfg.rvcPermisos[sel].origen)}</small>`:''}
    <label>Cómo mide el tono<select id="rvMet">${[['rmvpe','RMVPE (recomendado, sirve para cantar)'],['fcpe','FCPE (más rápido)'],['crepe','CREPE (fino, lento)'],['harvest','Harvest (viejo, voz grave)']].map(([v,n])=>`<option value="${v}" ${cfg.rvcSrv.metodo===v?'selected':''}>${n}</option>`).join('')}</select></label>
    <label>Índice (parecido al timbre exacto) <small id="rvIdxV">${cfg.rvcSrv.indice}</small><input type="range" id="rvIdx" min="0" max="1" step=".05" value="${cfg.rvcSrv.indice}"></label>
    <label>Proteger consonantes y respiración <small id="rvProV">${cfg.rvcSrv.protect}</small><input type="range" id="rvPro" min="0" max=".5" step=".01" value="${cfg.rvcSrv.protect}"></label>
@@ -148,8 +145,7 @@ function pinta(){const M=cfg.rvcModelos,SV=motor()==='servidor',D=window.capriDe
     <small id="rvOrigen"></small>`:'<small>Aún no cargas ninguno.</small>'}
    <details style="margin-top:6px"><summary><small>+ Cargar un modelo</small></summary><div class="rvz" style="margin-top:6px">
     <label>Nombre<input id="rvNom" placeholder="ej. Mi voz v1"></label>
-    <label>¿De dónde viene? (dueño de la voz y licencia)<input id="rvOri" placeholder="ej. mi propia voz · o · voz de Ana, con su permiso · o · licencia CC BY"></label>
-    <label class="ck"><input type="checkbox" id="rvOk"> Confirmo que es mi voz, que su dueña/dueño me dio permiso, o que su licencia permite usarlo. No es la voz de una actriz, personaje o persona sin su permiso.</label>
+    <label>Nota (opcional)<input id="rvOri" placeholder="ej. de dónde la sacaste"></label>
     <label class="btn" style="width:auto;padding:8px 10px;margin:0;cursor:pointer">📁 Elegir el .onnx del modelo<input type="file" id="rvModF" accept=".onnx" hidden></label>
     <small>RVC v2 exportado a ONNX. Si tienes un .pth, conviértelo con «RVC WebUI → exportar Onnx» o con entrenar/rvc_a_onnx.sh.</small></div></details></fieldset>
 `}
@@ -167,11 +163,10 @@ function pinta(){const M=cfg.rvcModelos,SV=motor()==='servidor',D=window.capriDe
     st('No pude bajarlo ('+String(err?.message).slice(0,60)+'). Bájalo a mano (vec-768-layer-12.onnx) y cárgalo con 📁.');g('rvVecGet').disabled=false;};
   if(g('rvVecF'))g('rvVecF').onchange=async e=>{const f=e.target.files[0];if(!f)return;st('Guardando…');try{await almacen.guardar(VEC,new Uint8Array(await f.arrayBuffer()));vecS=null;await refresca();st('✓ ContentVec listo.');}catch(err){st('✗ '+err.message);}pinta();};
   if(g('rvModF'))g('rvModF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-    if(!g('rvOk').checked||!g('rvOri').value.trim()){st('Primero di de dónde viene la voz y marca la casilla de permiso.');return;}
     try{st('Revisando el modelo…');const b=new Uint8Array(await f.arrayBuffer()),s=await sesion(b.slice());
       if(s.inputNames.length!==6)throw new Error('no parece un RVC exportado a ONNX (esperaba 6 entradas: phone, phone_lengths, pitch, pitchf, ds, rnd)');
       const id=(g('rvNom').value.trim()||f.name.replace(/\.onnx$/i,'')).normalize('NFD').replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,40)+'_'+Date.now().toString(36);
-      await almacen.guardar(archivo(id),b);cfg.rvcModelos.push({id,nombre:g('rvNom').value.trim()||f.name,origen:g('rvOri').value.trim(),fecha:Date.now()});cfg.rvcVoz=id;mod=null;store.set('cfg',cfg);await refresca();st('✓ Modelo cargado.');pinta();}
+      await almacen.guardar(archivo(id),b);cfg.rvcModelos.push({id,nombre:g('rvNom').value.trim()||f.name,origen:g('rvOri').value.trim()||'—',fecha:Date.now()});cfg.rvcVoz=id;mod=null;store.set('cfg',cfg);await refresca();st('✓ Modelo cargado.');pinta();}
     catch(err){st('✗ '+(err?.message?String(err.message).slice(0,200):'no se pudo abrir ese .onnx (¿está completo y es un RVC exportado?)'));}};
   g('rvTono').oninput=()=>{cfg.rvcTono=+g('rvTono').value;g('rvTonoV').textContent=(cfg.rvcTono>0?'+':'')+cfg.rvcTono;store.set('cfg',cfg);};
   g('rvOn').onchange=()=>{cfg.rvcOn=g('rvOn').checked;store.set('cfg',cfg);};
@@ -195,8 +190,6 @@ function pinta(){const M=cfg.rvcModelos,SV=motor()==='servidor',D=window.capriDe
     if(g('rvSrvLog'))g('rvSrvLog').onclick=async()=>st((await D.log())||'(sin registro todavía)');
     if(g('rvSrvStop'))g('rvSrvStop').onclick=async()=>{await D.detener();cfg.rvcOn=cfg.rvcOn&&!!listo();setTimeout(rev,800);};
     if(g('rvSrvMod'))g('rvSrvMod').onchange=()=>{cfg.rvcSrv.modelo=g('rvSrvMod').value;store.set('cfg',cfg);pinta();};
-    if(g('rvSrvConf'))g('rvSrvConf').onclick=()=>{const o=g('rvSrvOri').value.trim();if(!o||!g('rvSrvOk').checked){st('Escribe de dónde viene la voz y marca la casilla.');return;}
-      cfg.rvcPermisos[sel]={origen:o,fecha:Date.now()};store.set('cfg',cfg);st('✓ Confirmado.');pinta();};
     g('rvMet').onchange=()=>{cfg.rvcSrv.metodo=g('rvMet').value;store.set('cfg',cfg);};
     g('rvIdx').oninput=()=>{cfg.rvcSrv.indice=+g('rvIdx').value;g('rvIdxV').textContent=cfg.rvcSrv.indice;store.set('cfg',cfg);};
     g('rvPro').oninput=()=>{cfg.rvcSrv.protect=+g('rvPro').value;g('rvProV').textContent=cfg.rvcSrv.protect;store.set('cfg',cfg);};}
