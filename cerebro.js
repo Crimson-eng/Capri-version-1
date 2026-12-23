@@ -230,12 +230,12 @@ function aprendeLim(id,m,e){const x=String(e?.message||'').match(/limit[^0-9]{0,
   const n=Math.floor(+x[1]*.85);if(!(n>=800)||n>=nubeLim(id,m))return false;cer.nubeLim=Object.assign(cer.nubeLim||{},{[id+'|'+m]:n});save();
   log('🧠 '+NUBES[id].nom+' · '+m+': su tope es '+x[1]+' tokens; desde ahora le mando hasta '+n,'y');return true;}
 const muyGrande=e=>e?.status===413||/too large|context length|context_length|maximum context|reduce the length|tokens per minute|\bTPM\b/i.test(String(e?.message||''));
-async function nube1(id,modelo,parts,onText,apretar){const N=NUBES[id],lim=Math.floor(nubeLim(id,modelo)*apretar);
+async function nube1(id,modelo,parts,onText,apretar,espera){const N=NUBES[id],lim=Math.floor(nubeLim(id,modelo)*apretar);
   const reserva=Math.min(N.max,Math.floor(lim/3)),{m2}=armaChat(parts,{lim,otro:false,frag:N.frag,reserva:reserva+100,hist:N.hist,empiezaTu:true,quien:N.nom+' (tope '+lim+' tokens)'});
   const body={model:modelo,messages:m2,stream:true,temperature:1,max_tokens:reserva};
   const headers={'Content-Type':'application/json','Authorization':'Bearer '+nc(id).key};if(id==='openrouter')headers['X-Title']='Capri';
   const ac=new AbortController(),sg=[ac.signal];const ext0=window.capriSenal?.(),corte=window.capriNubeCorte,ext=corte&&ext0?AbortSignal.any([ext0,corte]):corte||ext0;if(ext)sg.push(ext);   // 2.38: corte = perdió la carrera
-  const tLenta=setTimeout(()=>ac.abort(new Error('LENTA')),piensaLargo(modelo)?Math.max(N.espera,90e3):N.espera);
+  const tLenta=setTimeout(()=>ac.abort(new Error('LENTA')),espera||(piensaLargo(modelo)?Math.max(N.espera,90e3):N.espera));   // 2.39: la plática le da menos tiempo
   try{const r=await fetch(N.api+'chat/completions',{method:'POST',headers,body:JSON.stringify(body),signal:sg.length>1?AbortSignal.any(sg):sg[0]});
     if(!r.ok){const j=await r.json().catch(()=>({}));const e=new Error(j.error?.message||j.message||('Error '+r.status));e.status=r.status;e.espera=+r.headers.get('retry-after')||0;throw e;}
     const reader=r.body.getReader(),dec=new TextDecoder();let buf='',raw='',sent=0,fin=false;
@@ -251,13 +251,13 @@ async function nube1(id,modelo,parts,onText,apretar){const N=NUBES[id],lim=Math.
   catch(e){if(ac.signal.aborted&&!ext?.aborted)throw new Error('LENTA');throw e;}
   finally{clearTimeout(tLenta);}}
 // pide a una nube: su modelo; si no cabe, lo arma más chico; si ese modelo no tiene cupo, prueba otros de la misma nube
-async function nubePide(id,parts,onText,pref){const N=NUBES[id],prim=pref?.(id)||nubeModelo(id);
+async function nubePide(id,parts,onText,pref,op={}){const N=NUBES[id],prim=pref?.(id)||nubeModelo(id);
   const otros=N.sugeridos.map(x=>x[0]).filter(m=>m!==prim&&(!cer.nubeMods?.[id]?.length||cer.nubeMods[id].includes(m)));
-  let ult=null,dijo=false;const on=x=>{dijo=true;onText(x);},lista=[prim,...otros].slice(0,3);
+  let ult=null,dijo=false;const on=x=>{dijo=true;onText(x);},lista=op.uno?[prim]:[prim,...otros].slice(0,3);
   for(const m of lista){
     let ap=1;
     for(let k=0;k<4&&ap>=.35;k++){
-      try{return await nube1(id,m,parts,on,ap);}
+      try{return await nube1(id,m,parts,on,ap,op.espera);}
       catch(e){if(esCorte(e)||dijo)throw e;ult=e;
         if(!muyGrande(e))break;
         if(aprendeLim(id,m,e))continue;                  // ya sabe su tope real: vuelve a armarlo a ese tamaño
@@ -309,6 +309,7 @@ const ask2=async(parts,onText)=>{
   const rec=await conTope(preRec||recordar(parts),1200,()=>log('🧠 recuerdos: tardaron, contesto sin ellos','y'));preRec=null;let p2=rec?[{text:rec},...parts]:parts;
   if(czAct.certeza)p2=[...p2,{text:window.capriNotaCerteza(czAct)}];
   if(rutaClaude(parts)){let dijo=false;try{return await claudeBrain(p2,x=>{dijo=true;onText(x);});}catch(e){if(dijo||esCorte(e))throw e;claudeFallo(e);}}
+  if(rutaCharla(parts)){let dijo=false;const r=await charlaGroq(p2,x=>{dijo=true;onText(x);}).catch(e=>{if(dijo||esCorte(e))throw e;return null;});if(r!=null)return r;}
   if(rutaLocal(parts)){let dijo=false;try{return await local(p2,x=>{dijo=true;onText(x);});}catch(e){if(esCorte(e))throw e;log(String(e.message).slice(0,60),'w');if(dijo||!hayOtro())throw e;
       const quien=hayNube()?'Gemini':nubesListas().length?NUBES[nubesListas()[0]].nom:'Claude';
       if(e.message==='LENTA')line('s','(Tu GPU tardó demasiado en contestar; te contesto con '+quien+'. Por 10 min la plática va directo ahí.)');
@@ -338,6 +339,22 @@ const ask2=async(parts,onText)=>{
     if(czAct.certeza)line('s','(Ojo: esto pedía certeza y mi cerebro chico es el menos confiable. Verifícalo, o pregúntame otra vez cuando vuelva Gemini.)');
     log('Gemini: '+(e.status||'')+' '+String(e.message).slice(0,120),'w');
     return local(p2,onText,{otro:false});}};
+// 2.39 — LA PLÁTICA NORMAL LA CONTESTA GROQ. Kiga lo prefirió: Groq suelta la primera palabra en menos de 1 s y para platicar
+// sobra. Lo serio sigue igual: certeza (salud, examen, TOEFL, técnica, datos), «explícame/analiza/resume…», textos largos,
+// fotos, voz, PDFs, modo estudio y documentos van a Gemini (o Claude/GPU según tus ajustes). Si Groq no habla en 4 s o falla,
+// contesta Gemini por el camino de siempre y Groq descansa un rato (no se nota: solo queda en el registro).
+// Se cambia en Ajustes → Cerebros de respaldo → «Plática normal».
+const CHARLA_ESPERA=4e3;
+function rutaCharla(parts){if(cer.charla==='gemini'||modoAct!=='user'||czAct.certeza||!nubeOk('groq'))return false;
+  if(!sinFotos(parts)||(cfg.study&&studyText())||window.lecturaPesada?.()>0)return false;
+  if(Date.now()<charlaFueraHasta)return false;
+  const t=parts.map(p=>p.text||'').join(' ');
+  return t.length<600&&!PESADO.test(t)&&!SALUD.test(t);}
+let charlaFueraHasta=0;
+async function charlaGroq(p2,onText){window.capriLatido?.();
+  try{const t=await nubePide('groq',p2,onText,null,{uno:true,espera:CHARLA_ESPERA});log('💬 plática normal: contestó Groq','g');return t;}
+  catch(e){if(esCorte(e))throw e;nubeFallo('groq',e);charlaFueraHasta=Date.now()+(e?.message==='LENTA'?3*60e3:0);
+    log('💬 Groq no pudo con la plática ('+(e?.status||e?.message||'')+'): contesta Gemini','y');throw e;}}
 // 2.37.2 — Gemini también tiene tope para empezar a contestar (antes podía colgarse 2.5 min y luego tronar sin probar a nadie más).
 // Lo normal es que suelte la primera palabra en 1–5 s; con fotos, PDFs, audio, estudio o documentos largos se le da más tiempo.
 const GEM_PAUSA=5*60e3;let gemLentaHasta=0;
@@ -553,6 +570,7 @@ boxN.innerHTML=`<h3>Cerebros de respaldo <small style="font-weight:400">· Groq 
   <label>Modelo<select id="nuM_${id}"></select></label>
   <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn" id="nuL_${id}" style="width:auto;flex:1;padding:8px 10px">Cargar modelos</button><button class="btn" id="nuT_${id}" style="width:auto;flex:1;padding:8px 10px">▶ Probar ${N.nom}</button></div>
   <small id="nuO_${id}"></small></div>`;}).join('')}
+ <label>Plática normal (2.39): quién contesta lo del día a día (lo serio, fotos, voz y PDFs siguen en Gemini)<select id="nuCharla"><option value="groq">Groq primero (más rápida; si falla, Gemini)</option><option value="gemini">Gemini, como antes</option></select></label>
  <label>Carrera (2.38): si Gemini tarda más de lo normal (3.5–8 s, lo aprende de tus respuestas), arranca también el respaldo y contesta el primero<select id="nuCarrera"><option value="1">Sí (más rápida cuando Gemini se atora)</option><option value="0">No (siempre espera a Gemini)</option></select></label>
  <small>Groq: entra a <b>console.groq.com</b> → API Keys → Create. OpenRouter: <b>openrouter.ai</b> → Keys → Create (los modelos que terminan en <code>:free</code> no cuestan). Las keys se quedan solo en esta PC.</small>`;
 box.before(boxN);
@@ -564,6 +582,7 @@ function pintaNubes(){for(const id of NUBES_ORDEN){const N=NUBES[id],c=nc(id),st
   const f=nubeFuera[id]||0;
   st.textContent=!c.key?'○ sin key':Date.now()<f?'✖ descansando '+Math.ceil((f-Date.now())/60e3)+' min (falló hace poco)':'● lista'+(nubeVio[id]?' · último que contestó: '+nubeVio[id]:'');
   st.style.color=!c.key?'var(--mut)':Date.now()<f?'#ffb000':'var(--grn)';}}
+$('nuCharla').value=cer.charla==='gemini'?'gemini':'groq';$('nuCharla').onchange=()=>{cer.charla=$('nuCharla').value;save();};
 $('nuCarrera').value=cer.carrera===false?'0':'1';$('nuCarrera').onchange=()=>{cer.carrera=$('nuCarrera').value==='1';save();};
 for(const id of NUBES_ORDEN){const N=NUBES[id];
   $('nuK_'+id).onchange=()=>{nc(id).key=$('nuK_'+id).value.trim();nubeFuera[id]=0;store.set('cfg',cfg);pintaNubes();};
