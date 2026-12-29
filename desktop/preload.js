@@ -60,6 +60,9 @@ contextBridge.exposeInMainWorld('capriDesk', {
   google: { estado: () => ipcRenderer.invoke('google:estado'), configurar: (d) => ipcRenderer.invoke('google:configurar', d),
     conectar: () => ipcRenderer.invoke('google:conectar'), desconectar: () => ipcRenderer.invoke('google:desconectar'),
     olvidar: () => ipcRenderer.invoke('google:olvidar'), hacer: (accion, args) => ipcRenderer.invoke('google:hacer', accion, args) },
+  // 2.41 Guardián: la página pide revisar o señala un caso; qué se quita lo decide la app y te pregunta en ventana de Windows
+  guardian: Object.fromEntries(['estado', 'revisarPC', 'quitar', 'devolver', 'defender', 'confiar', 'olvidarConfiadas', 'celulares', 'revisarCelular', 'instalarAdb', 'ajustes']
+    .map((k) => [k, (x) => ipcRenderer.invoke('guardian:' + k, x)])),
   // sigilo (2.22): invisible al compartir pantalla, callada al presentar o en llamada, Ctrl+Alt+H para esconderla
   sigilo: { get: () => ipcRenderer.invoke('sigilo:get'), set: (patch) => ipcRenderer.invoke('sigilo:set', patch),
     ocultar: () => ipcRenderer.send('sigilo:ocultar'), onEstado: on('sigilo:estado') },

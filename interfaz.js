@@ -72,12 +72,12 @@ const GRUPO={bHands:'Hablar y ver',bWatch:'Hablar y ver',bVoice:'Hablar y ver',b
  bStudy:'Estudio',bEng:'Estudio',bSaber:'Estudio',bRedac:'Estudio',
  bMed:'Salud',bClinica:'Salud',
  bAlive:'Mente de Capri',bCerebro:'Mente de Capri',bClaudeBrain:'Mente de Capri',bClaude:'Mente de Capri',bCrimson:'Mente de Capri',
- bTecnico:'Herramientas',bManos:'Herramientas',bMundo:'Herramientas',bCfg:'Herramientas'};
+ bTecnico:'Herramientas',bGuardian:'Herramientas',bManos:'Herramientas',bMundo:'Herramientas',bCfg:'Herramientas'};
 const ORDEN=['Pestañas','Hablar y ver','Estudio','Salud','Mente de Capri','Herramientas','Más','Comandos'];
 // palabras extra para que el buscador encuentre las cosas como las dirías tú
 const CLAVES={bStudy:'biblioteca apuntes pdf estudiar',bEng:'ingles english toefl profe',bSaber:'certeza fuentes verificar',bRedac:'redaccion escribir ortografia',
  bMed:'medico salud reservorio medlineplus',bClinica:'notas clinicas pacientes practica soap',bCerebro:'gpu ollama local',bClaudeBrain:'coprocesador anthropic',
- bClaude:'claude segunda opinion',bEnlace:'celular telefono movil pc enlazar compartir qr sincronizar',bCrimson:'eco recuerdos familia capsulas',bTecnico:'taller informatica usb reparar',bManos:'abrir programas actuar pc',
+ bClaude:'claude segunda opinion',bEnlace:'celular telefono movil pc enlazar compartir qr sincronizar',bCrimson:'eco recuerdos familia capsulas',bTecnico:'taller informatica usb reparar',bGuardian:'guardian virus adware malware antivirus defender limpiar celular android espia cuarentena',bManos:'abrir programas actuar pc',
  bMundo:'clima lluvia mapa trafico camaras',bHands:'voz microfono escuchar',bWatch:'pantalla ver mirar',bVoice:'hablar voz alta',bAlive:'vida propia hablar sola',
  bMini:'flotante minimizar',bCfg:'ajustes configuracion key',bFull:'pantalla completa',bMore:'widgets reloj ojos sistema'};
 const tools=()=>document.querySelector('.dock .tools');
