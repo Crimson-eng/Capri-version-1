@@ -1,0 +1,24 @@
+# Prueba el Guardián (virus y adware) en un Windows de verdad, con un adware simulado que no hace nada.
+name: Guardián de Capri
+on:
+  push:
+    paths: ['guardian*.js', 'desktop/guardian*', 'desktop/android.js', 'desktop/pruebas/*guardian*', '.github/workflows/guardian.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node desktop/pruebas/prueba-guardian-windows.js
+  motor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node desktop/pruebas/prueba-guardian.js

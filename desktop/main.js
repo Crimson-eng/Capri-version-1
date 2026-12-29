@@ -910,6 +910,22 @@ ipcMain.handle('google:desconectar', () => google.desconectar());
 ipcMain.handle('google:olvidar', () => google.olvidarTodo());
 ipcMain.handle('google:hacer', (_e, accion, args) => google.hacer(accion, args));
 
+// ---------- 2.41: Guardián (virus y adware en la PC y en tu Android) ----------
+const { crearGuardian } = require('./guardian');
+const guardian = crearGuardian({
+  dir: path.join(app.getPath('userData'), 'guardian'), exe: EXE, propias: [path.dirname(process.execPath), app.getPath('userData')], psx,
+  ps1: (n) => path.join(__dirname, n).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`),
+  abrir: (u) => shell.openExternal(u),
+  confirmar: async ({ titulo, texto, detalle, botones }) => {
+    const { dialog } = require('electron');
+    const o = { type: 'warning', title: titulo, message: texto, detail: detalle || '', buttons: botones, defaultId: botones.length - 1, cancelId: botones.length - 1, noLink: true };
+    const r = win && mode === 'full' && win.isVisible() ? await dialog.showMessageBox(win, o) : await dialog.showMessageBox(o);
+    return r.response;
+  },
+});
+for (const k of ['estado', 'revisarPC', 'quitar', 'devolver', 'defender', 'confiar', 'olvidarConfiadas', 'celulares', 'revisarCelular', 'instalarAdb', 'ajustes'])
+  ipcMain.handle('guardian:' + k, soloCapri((x) => guardian[k](x)));
+
 ipcMain.on('retry', () => { if (win) { offline = false; ready = false; win.loadURL(deskURL()); } });
 
 app.whenReady().then(async () => {
@@ -945,7 +961,7 @@ app.whenReady().then(async () => {
   mandarSigilo(); rebuildMenu();
 });
 
-app.on('will-quit', () => { try { teles.cerrarTodo(); } catch {} globalShortcut.unregisterAll(); watch?.stop(); try { presentaProc?.kill(); } catch {} try { rvcProc?.kill(); } catch {} });
+app.on('will-quit', () => { try { guardian.cerrar(); } catch {} try { teles.cerrarTodo(); } catch {} globalShortcut.unregisterAll(); watch?.stop(); try { presentaProc?.kill(); } catch {} try { rvcProc?.kill(); } catch {} });
 
 app.on('second-instance', (_e, _argv, _cwd, data) => {
   if (data && data.version && newer(data.version, app.getVersion())) { vaciarBoveda().then(() => { cerrando = true; app.relaunch({ execPath: data.exe, args: [] }); app.exit(0); }); return; }

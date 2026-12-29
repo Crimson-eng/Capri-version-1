@@ -1,7 +1,7 @@
 {
   "name": "capri-desktop",
   "productName": "Capri",
-  "version": "2.40.0",
+  "version": "2.41.0",
   "description": "Mini Capri rondando por tu escritorio",
   "author": "Kiga",
   "private": true,
@@ -25,6 +25,10 @@
       "preload.js",
       "windows.js",
       "google.js",
+      "guardian.js",
+      "android.js",
+      "guardian.ps1",
+      "guardian-quitar.ps1",
       "windows.ps1",
       "presenta.ps1",
       "tele/**",
@@ -50,7 +54,9 @@
     },
     "asarUnpack": [
       "windows.ps1",
-      "presenta.ps1"
+      "presenta.ps1",
+      "guardian.ps1",
+      "guardian-quitar.ps1"
     ]
   }
 }

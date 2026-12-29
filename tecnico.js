@@ -31,8 +31,8 @@ const say=(t,ms=2600)=>{if(document.body.classList.contains('desk')&&window.desk
 // ---------- qué habilidades vienen al caso ----------
 const palabras=t=>new Set(norm(t).match(/[a-zñ0-9]{4,}/g)||[]);
 const usbRe=/\b(usb|pendrive|memoria|micro ?sd|tarjeta sd|\bsd\b|formatea|solo lectura|protegida|chkdsk|diskpart)/i;
-function relevantes(q){if(!q)return [];const W=palabras(q),usb=usbRe.test(q);
-  return tec.skills.map(s=>{const P=palabras(s.n+' '+s.pasos.join(' '));let n=0;for(const w of W)if(P.has(w))n++;if(usb&&s.area==='usb')n+=2;if(palabras(s.n).size&&[...palabras(s.n)].every(w=>W.has(w)))n+=3;return [n,s];})
+function relevantes(q){if(!q)return [];const W=palabras(q),usb=usbRe.test(q),seg=/\b(virus|malware|adware|troyano|esp[ií]a|spyware|infectad)/i.test(q);
+  return tec.skills.map(s=>{const P=palabras(s.n+' '+s.pasos.join(' '));let n=0;for(const w of W)if(P.has(w))n++;if(usb&&s.area==='usb')n+=2;if(seg&&s.area==='seguridad')n+=1;if(palabras(s.n).size&&[...palabras(s.n)].every(w=>W.has(w)))n+=3;return [n,s];})
     .filter(x=>x[0]>=2).sort((a,b)=>b[0]-a[0]).slice(0,3).map(x=>x[1]);}
 let lastQ='';
 const _respond=respond;
@@ -257,6 +257,9 @@ $('tcFile').onchange=async()=>{const f=$('tcFile').files[0];$('tcFile').value=''
 $('tcClose').onclick=()=>modal.classList.remove('show');
 function openTaller(){modal.classList.add('show');render();if(PC&&!ultimoScan)escanear();}
 window.openTaller=openTaller;
+// otros módulos (el Guardián) le enseñan cosas; no pisa lo que ya aprendió con ese nombre
+window.tallerEnsenar=l=>{for(const x of l)if(!tec.skills.some(s=>norm(s.n)===norm(x.n)))tec.skills.push({id:uid(),n:x.n,area:AREAS[x.area]?x.area:'otra',pasos:x.pasos.slice(0,12),notas:[],usos:0,de:'base',ts:Date.now()});save();};
+window.tallerLeccion=(n,t)=>leccion(n.replace(/\|/g,'/')+' | '+t.replace(/\|/g,'/'));
 window.tallerInfo=()=>({on:tec.on,pc:PC,skills:tec.skills.length,propias:tec.skills.filter(s=>s.de!=='base').length,lecciones:tec.skills.reduce((n,s)=>n+s.notas.length,0)});
 
 // ---------- comandos en el chat ----------
