@@ -21,6 +21,7 @@ const mira = () => ps(`[bool](Get-ItemProperty '${RUN}').BarraFalsa; [bool](Get-
   const g = crearGuardian({ dir: path.join(process.env.RUNNER_TEMP, 'guardian prueba ñ'), exe: 'C:\\Capri\\Capri.exe', psx: async (s, e) => ps(s, e), abrir: () => {}, confirmar: async (q) => { console.log(q.texto + '\n' + q.detalle + '\n'); return 0; } });
   const t = Date.now(); let r = await g.revisarPC(); assert.ok(r.ok, JSON.stringify(r)); console.log('revisión:', Date.now() - t, 'ms ·', r.total, 'piezas · sin ver:', r.sinVer, '· defender:', JSON.stringify(r.defender).slice(0, 500));
   console.log(r.casos.map((c) => c.nivel + ' ' + c.nombre + ': ' + c.razones.join('; ')).join('\n'));
+  assert.ok(!r.casos.some((c) => /MsMpEng|MpDefender/i.test(c.nombre)), 'no acusa a Defender');
   const de = (re) => g.estado().pc.casos.find((c) => re.test(c.nombre));
   assert.equal(de(/BarraFalsa/).nivel, 'alto'); assert.equal(de(/BarraFalsa/).piezas.length, 2); assert.equal(mira(), 'True,True,True');
   r = await g.quitar(de(/BarraFalsa/).id); assert.ok(r.ok, JSON.stringify(r)); assert.equal(mira(), 'False,False,False');

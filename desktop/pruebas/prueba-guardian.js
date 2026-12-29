@@ -40,6 +40,11 @@ defender: { hay: true, tiempoReal: true, firmasDias: 0, pua: 1, exclusiones: ['D
   assert.equal(uno(pz('run', 'MiApp', RUN, L + '\\MiApp\\a.exe')).nivel, 'info', 'sin firma nada más no asusta');
   assert.equal(uno(pz('run', 'MiApp', RUN, L + '\\MiApp\\a.exe'), { malas: [{ familia: L + '\\MiApp' }] }).nivel, 'alto', 'reconoce lo que vuelve');
   assert.equal(uno(pz('ifeo', 'sethc.exe', 'HKLM:\\x', 'C:\\Windows\\System32\\cmd.exe', 'C:\\Windows\\System32\\cmd.exe', buena)).nivel, 'alto');
+  // lo que Windows no deja leer (como el propio Defender) no se acusa ni se ofrece quitar
+  assert.equal(uno(pz('servicio', 'WinDefend', 'Defender', 'C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\4.18\\MsMpEng.exe')), undefined);
+  assert.equal(uno(pz('run', 'x', RUN, L + '\\Cosa\\a.exe', '', { existe: true, firma: 'UnknownError' })), undefined);
+  assert.ok(!M.movible('C:\\ProgramData\\Microsoft\\Windows Defender\\x.exe') && !M.movible('C:\\Program Files\\Windows Defender\\x.exe'));
+  assert.equal(uno(pz('run', 'MiApp', RUN, L + '\\MiApp\\a.exe')).quitable, false, 'sin riesgo claro no se ofrece quitar');
   const apagado = inv(); apagado.defender.tiempoReal = false; apagado.defender.exclusiones = ['C:\\']; const da = M.analizaPC(apagado);
   assert.ok(da.some((x) => x.nombre === 'Defender apagado') && da.some((x) => /Exclusiones/.test(x.nombre)));
   assert.deepEqual(M.analizaPC({}), []); assert.deepEqual(M.analizaPC(null), []);

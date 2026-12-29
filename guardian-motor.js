@@ -15,7 +15,7 @@ const ORD={alto:0,medio:1,info:2};
 const RE_RUTA=/[a-z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]*?\.(?:exe|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|scr|dll|node|py|pyw|jar)(?=["'\s,;)]|$)/ig;
 G.rutasEn=c=>[...new Set(String(c||'').match(RE_RUTA)||[])];
 const INTERP=/\\(powershell|pwsh|cmd|wscript|cscript|mshta|rundll32|regsvr32|node|python|pythonw|pyw|py|java|javaw|conhost)\.exe$/i;
-const DEL_SISTEMA=/^[a-z]:\\(windows|recovery|boot|system volume information|\$recycle\.bin)(\\|$)/i;
+const DEL_SISTEMA=/^[a-z]:\\(windows|recovery|boot|system volume information|\$recycle\.bin|programdata\\microsoft|program files(?: \(x86\))?\\(?:windows[^\\]*|microsoft security client))(\\|$)/i;
 const DE_USUARIO=/\\(appdata|programdata|users\\public|temp|tmp|downloads|descargas)(\\|$)/i;
 const GENERICAS=/^(microsoft|google|mozilla|packages|programs|temp|tmp|local|roaming|locallow|common files|windowsapps|package cache|nvidia|nvidia corporation|intel|amd|apple|apple computer|adobe|programdata|desktop|documents|start menu|windows|windows defender|internet explorer|npm|pip|python|connecteddevicesplatform|virtualstore|comms|crashdumps|d3dscache|publishers|ssh|regid.*|usoshared|usoprivate|softwaredistribution|bravesoftware|capri|capri-desktop|ollama|claude|steam|discord)$/i;
 // la carpeta propia de un programa: ...\AppData\Local\X, ...\Local\Programs\X, C:\ProgramData\X, C:\Program Files\X
@@ -51,11 +51,12 @@ function juzga(p,o){const R=[];let n=0;const mas=(x,t)=>{n+=x;R.push(t);};
     if(/\.(pdf|docx?|xlsx?|jpe?g|png|mp4|mp3|txt|zip)\.(exe|scr|com|bat|cmd|js|vbs)$/i.test(nom))mas(5,'tiene doble extensión para disfrazarse');
     if(a.existe!==false&&!firmada&&!guion&&!DEL_SISTEMA.test(r)&&r){
       if(a.firma==='HashMismatch')mas(5,'su firma digital está rota: alguien modificó el archivo');
-      else{if(DE_USUARIO.test(r))mas(2,'no tiene firma válida y vive en una carpeta de usuario');
+      else if(a.firma==='NotSigned'||a.firma==='NotTrusted'){   // «no la pude leer» no es «no tiene firma»
+        if(DE_USUARIO.test(r))mas(2,'no tiene firma válida y vive en una carpeta de usuario');
         if(/\\(temp|tmp)\\/i.test(r))mas(2,'arranca desde la carpeta temporal');
         if(/\\users\\public\\/i.test(r))mas(1,'vive en la carpeta pública');
         if(azarosa(nom)||azarosa(p.nombre))mas(1,'tiene un nombre al azar');
-        if(p.tipo==='tarea'&&p.cada)mas(1,'se repite sola ('+p.cada+')');}}
+        if(n&&p.tipo==='tarea'&&p.cada)mas(1,'se repite sola ('+p.cada+')');}}
     if(a.oculto)mas(2,'el archivo está oculto');}
   if(p.tipo==='ifeo'&&!/\\procexp(64)?\.exe"?/.test(lc))mas(5,'secuestra el arranque de '+p.nombre);
   if(p.tipo==='winlogon')mas(5,'cambió qué abre Windows al iniciar sesión ('+p.nombre+')');
@@ -90,7 +91,7 @@ G.analizaPC=(inv,op={})=>{const o={dominio:!!inv?.equipo?.dominio,malas:lista(op
     const max=js.reduce((a,b)=>b.n>a.n?b:a),pts=max.n+(js.length>2?1:0);
     const pr=f?lista(inv.programas).find(x=>dentro(x.carpeta,f)||min(x.nombre)===min(f.split('\\').pop())):null;
     caso({tipo:'programa',nombre:f?f.split('\\').pop():(max.r&&!DEL_SISTEMA.test(max.r)&&max.p.tipo!=='acceso'?max.r.split('\\').pop():max.p.nombre),familia:f,puntos:pts,razones:[...new Set(js.flatMap(x=>x.R))],
-      piezas:js.map(x=>({...x.p,blanco:x.r,firmada:x.firmada})),programa:pr?pr.nombre:'',quitable:js.some(x=>x.p.tipo!=='appinit')});}
+      piezas:js.map(x=>({...x.p,blanco:x.r,guion:x.p.guion,firmada:x.firmada})),programa:pr?pr.nombre:'',quitable:NIV(pts)!=='info'&&js.some(x=>x.p.tipo!=='appinit')});}
   // extensiones que no vienen de la tienda
   for(const e of lista(inv?.extensiones)){const forz=piezas.some(p=>p.tipo==='extforzada'&&String(p.nombre).startsWith(e.id));if(e.tienda||forz)continue;
     caso({tipo:'extension',nombre:e.nombre||e.id,puntos:3,razones:['extensión de '+e.nav+' que no viene de la tienda oficial'],piezas:[],llave:e.nav+e.id,como:'Ábrela en '+e.nav+' → Extensiones y dale «Quitar». Si reaparece, hay otra pieza que la reinstala.'});}
@@ -117,7 +118,7 @@ G.plan=(c,carpeta)=>{const P=[],pon=(x)=>P.push({n:P.length,...x});const ps=list
   for(const p of ps)if(p.tipo==='tarea')pon({hacer:'tarea',nombre:p.nombre,donde:p.donde,admin:true,t:'tarea programada «'+p.nombre+'»'});
   for(const p of ps)if(p.tipo==='wmi')pon({hacer:'wmi',nombre:p.nombre,donde:p.donde,admin:true,t:'disparador WMI «'+p.nombre+'» (este no se puede devolver, solo queda la copia de su texto)'});
   for(const p of ps)if(p.tipo==='servicio')pon({hacer:'servicio',nombre:p.nombre,admin:true,t:'servicio «'+p.nombre+'» (se apaga)'});
-  const archivos=[...new Map(ps.filter(p=>p.blanco&&!p.firmada&&!['acceso','extforzada','politica'].includes(p.tipo)&&G.movible(p.blanco)&&!INTERP.test(p.blanco)).map(p=>[min(p.blanco),p.blanco])).values()];
+  const archivos=[...new Map(ps.filter(p=>p.blanco&&!p.firmada&&!/^(Valid|UnknownError)$/.test(p.guion?'':p.archivo?.firma||'')&&!['acceso','extforzada','politica'].includes(p.tipo)&&G.movible(p.blanco)&&!INTERP.test(p.blanco)).map(p=>[min(p.blanco),p.blanco])).values()];
   for(const a of archivos)if(/\.(exe|com|scr)$/i.test(a))pon({hacer:'matar',ruta:a,admin:ADM.test(a),t:'cerrar «'+a.split('\\').pop()+'»'});
   for(const p of ps){
     if(p.tipo==='run')pon({hacer:'valor',llave:p.donde,valor:p.nombre,admin:HKLM.test(p.donde),t:'arranque «'+p.nombre+'»'});
