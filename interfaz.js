@@ -125,6 +125,7 @@ function comandos(){const c=[];const add=(n,d,kw,run,ok=true)=>ok&&c.push({k:'c:
   add('Expediente clínico','pacientes reales (NOM-004)','expediente paciente',()=>window.hudGo?.('expediente'));
   if(toeflOn())add('Profe de TOEFL','pestaña INGLÉS: practica y te califica, sin IA','toefl ingles english profe examen practicar vocabulario',()=>window.toeflIr?.(),!!window.toeflIr);
   if(toeflOn())add('Resolver quiz de inglés','pega la pregunta con incisos: cuál es la correcta y por qué','quiz inciso respuesta correcta opcion multiple examen gramatica toefl',()=>window.toeflQuiz?.(),!!window.toeflQuiz);
+  add('Ayuda ahora','números de ayuda, avisarle a alguien de confianza y el primer paso con un profesional','ayuda crisis emergencia 911 linea de la vida tristeza depresion ansiedad suicidio psicologo acompañar',()=>window.acompanaAbrir?.(),!!window.acompanaAbrir);
   add('Azar: probabilidades','momios (Draftea), blackjack, póker, dados, drops, gacha, mazos, Apex, Zomboid, Card-Jitsu','azar apuesta apuestas momio cuota draftea blackjack poker dados drop gacha pity genshin apex zomboid among card jitsu probabilidad',()=>window.azarIr?.(),!!window.azarIr);
   add('Voz de Capri','RELIC → Voz: motor, afinar, entrenar','voz rvc piper cantar',()=>window.relicAbrir?.(4),!!window.relicAbrir);
   add(ui.ligero?'Apagar modo ligero':'Modo ligero','menos efectos, más rápido','ligero rapido lento rendimiento efectos',()=>ligero(!ui.ligero));

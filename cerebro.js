@@ -432,7 +432,8 @@ async function embed(texts){if(!ok||!cer.emb)return null;
 const palabras=t=>new Set((t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').match(/[a-zñ0-9]{4,}/g)||[]));
 const cos=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s;};
 let ultimaGuardada='',nuevas=0;
-async function guardaPlatica(){if(!cer.aprende)return;const a=history.at(-1),u=history.at(-2);
+async function guardaPlatica(){if(!cer.aprende||window.capriPrivado?.()||history.at(-1)?.ac)return;   // 2.42: una plática de riesgo no va a los recuerdos
+  const a=history.at(-1),u=history.at(-2);
   if(!a||!u||a.role!=='model'||u.role!=='user'||/^\(/.test(u.text))return;
   const txt=(cfg.name||'Kiga')+': '+u.text.slice(0,500)+'\nCapri: '+clean(a.text).replace(/^\[[a-z_]+\]\s*/i,'').slice(0,600);
   if(txt===ultimaGuardada)return;ultimaGuardada=txt;
@@ -448,7 +449,7 @@ function embedQ(q,exacto){q=String(q).slice(-500);let p=embQC.get(q);if(p)return
   if(!exacto)for(const [k,v] of embQC)if(q.startsWith(k)&&k.length>=q.length*.85)return v;
   p=embed([q]).catch(()=>null).then(v=>{if(!v)embQC.delete(q);return v;});embQC.set(q,p);if(embQC.size>12)embQC.delete(embQC.keys().next().value);return p;}
 window.cerebroPreRecuerdo=draft=>{if(!ok||!cer.emb||!cer.aprende||busy)return;const q=String(draft||'').trim();if(q.length<8||!mems.some(m=>m.v))return;embedQ(q,true);};
-async function recordar(parts){if(!cer.aprende||!mems.length)return '';
+async function recordar(parts){if(!cer.aprende||!mems.length||window.capriPrivado?.())return '';
   const q=parts.filter(p=>p.text).map(p=>p.text).join(' ').slice(-500)||(history.at(-1)?.role==='user'?history.at(-1).text:'');
   if(q.length<8||modoAct==='watch')return '';
   const porDia=deDias(q);if(porDia)return porDia;
@@ -473,6 +474,7 @@ function ocurrencia(q,ya){turnos++;if(mems.length<20||Date.now()-ultOcurr<20*60e
   for(const m of mems){if(Date.now()-m.ts<20*3600e3||ya.has(m))continue;const P=pal(m),c=W.filter(w=>P.has(w));if(!c.length)continue;
     const s=c.reduce((a,w)=>a+idf(w),0)*(.9+.05*(m.imp??1));if(s>bs){bs=s;best=m;com=c;}}
   if(!best||bs<Math.log(1+mems.length/4))return '';
+  if(window.capriDelicado?.()||window.capriAnimo?.lee(best.t.split('\nCapri:')[0]).nivel)return '';   // 2.42: lo que dolió no se saca de broma
   ultOcurr=Date.now();store.set('ocurrTs',ultOcurr);turnos=0;const dd=Math.max(1,Math.round((Date.now()-best.ts)/864e5)),name=cfg.name||'Kiga';
   return `(Se te vino a la mente, como cuando a alguien algo le recuerda otra cosa: ${dd===1?'ayer':'hace '+dd+' días'} ${name} y tú platicaron esto: «${best.t.replace(/\n/g,' / ').slice(0,350)}». Lo que lo conecta con lo de ahora: ${com.slice(0,3).join(', ')}. Si de verdad conecta, sácalo con naturalidad y con tu humor («oye, esto me recordó cuando…», una broma ligera o preguntar cómo siguió). Si no viene al caso, ignóralo. No digas que lo buscaste.)`;}
 // «¿qué te conté ayer?», «el lunes», «hace 3 días», «la semana pasada»: se trae ese día completo (su resumen y sus pláticas)

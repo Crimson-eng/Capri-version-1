@@ -25,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,7 +44,7 @@ try:  # 2.36: manos con Hermes Agent (opcional; si Hermes no está instalado, no
 except Exception:  # pragma: no cover
     hermes_puente = None
 
-VERSION = '1.5.0'
+VERSION = '1.6.0'
 PUERTO = 47824  # la app de escritorio usa 47823; el cerebro vive justo al lado
 ORIGENES = {  # páginas de Capri que pueden hablar con el cerebro desde el navegador
     'http://127.0.0.1:47823', 'http://localhost:47823', 'https://crimson-eng.github.io',
@@ -139,6 +140,33 @@ def puede_cifrar():
 
 
 # ------------------------------------------------------------------ memoria persistente
+# 2.42: si alguien habla de morir o de hacerse daño desde la página del cerebro, se contesta sin IA.
+# Las reglas completas viven en acompana-motor.js (la app); aquí van las más claras, porque la app puede estar cerrada.
+RIESGO = re.compile(
+    r"\b(?:me (?:quiero|quisiera|voy a|dan ganas de) (?:morir|matar|suicidar|quitar la vida|hacer dano)"
+    r"|(?:quiero|quisiera|pienso en|pensado en|pensando en|ganas de|voy a) (?:morir(?:me)?|matarme|suicidarme|quitarme la vida|hacerme dano|desaparecer para siempre|no despertar)"
+    r"|(?:hoy|esta noche|ahorita) me (?:mato|suicido)|(?:ya )?no quiero (?:vivir|seguir viviendo|despertar|existir)(?! (?:con|en (?!este mundo)))"
+    r"|mejor sin mi|pensamientos suicidas|me tome (?:todas las|muchas|un (?:bote|frasco) de) pastillas|me corte las venas"
+    r"|(?:se quiere|quiere|se va a|piensa en) (?:matar|matarse|suicidar|suicidarse|quitarse la vida)"
+    r"|kill myself|want to die|end my life)\b(?! (?:de|del?) (?:la )?(?:risa|hambre|sueno|calor|frio|pena|verguenza|flojera|aburrimiento))")
+CLINICO = re.compile(r'\b(?:paciente|px|caso clinico|ideacion|pelicula|serie|cancion|traduce)\b')
+RESPUESTA_RIESGO = (
+    '[escuchando] Aquí dejo de jugar. Gracias por decírmelo; esto no es para cargarlo a solas. '
+    'Si hay peligro ahorita, o alguien ya se lastimó o tomó algo, llama al 911. Si no, llama a la Línea de la Vida, 800 911 2000: '
+    'es gratis, a cualquier hora, y también orienta a familia y amigos. '
+    'Yo vivo en un chip y no puedo ir a donde estás: ¿quién de confianza puede estar contigo ahorita?')
+SEGUIMIENTO = 'Paso a ver cómo vas. Cuando quieras, aquí estoy.'
+
+
+def hay_riesgo(texto):
+    t = unicodedata.normalize('NFD', (texto or '').lower())
+    t = re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9 ]+', ' ', ''.join(c for c in t if unicodedata.category(c) != 'Mn')))
+    m = RIESGO.search(t)
+    if not m or CLINICO.search(t):
+        return False
+    return not re.search(r'\b(?:no|nunca|jamas) $', t[:m.start()])
+
+
 def estado_vacio():
     return {
         'v': 1,
@@ -152,6 +180,7 @@ def estado_vacio():
         'snap': {},
         'history': [], 'hist_ts': 0,
         'buzon': [],
+        'cuidado': 0,
         'latido': {'hoy': '', 'n': 0, 'ultimo': 0},
     }
 
@@ -738,10 +767,17 @@ class Cerebro:
         texto = (texto or '').strip()[:4000]
         if not texto:
             raise ValueError('vacío')
+        if hay_riesgo(texto):
+            with self.lock:
+                self.e['cuidado'] = ahora_ms() + 3 * 86400000
+                self._guardar_turno(texto, RESPUESTA_RIESGO)
+            return {'texto': limpiar(RESPUESTA_RIESGO), 'estado': 'escuchando', 'cerebro': 'acompanar'}
         with self.lock:
             self.pensando = True
             try:
-                sis = sistema(self.e, 'Ahora %s te escribe desde %s, fuera de tu ventana de siempre. Respóndele normal.'
+                sis = sistema(self.e, ('Hace poco pasó por un momento muy difícil: nada de bromas sobre la muerte ni hacerse daño; '
+                                       'escucha, y si sigue mal acércale a alguien de confianza y a la Línea de la Vida, 800 911 2000. '
+                                       if ahora_ms() < int(self.e.get('cuidado') or 0) else '') + 'Ahora %s te escribe desde %s, fuera de tu ventana de siempre. Respóndele normal.'
                               % (self.cfg['nombre'], 'su celular o navegador' if quien != 'local' else 'el navegador de su PC'))
                 try:
                     full, quien_respondio = pensar(self.cfg, sis, contenidos(self.e['history'], texto))
@@ -867,6 +903,8 @@ class Cerebro:
                 self.e['history'] = [{'role': 'model' if h.get('role') == 'model' else 'user', 'text': str(h.get('text', ''))[:8000]}
                                      for h in d['history'][-60:] if isinstance(h, dict)]
                 self.e['hist_ts'] = ht
+            if isinstance(d.get('cuidado'), (int, float)):   # 2.42: hace poco alguien la pasó muy mal
+                self.e['cuidado'] = max(int(self.e.get('cuidado') or 0), int(d['cuidado']))
             buzon = [b for b in self.e['buzon'] if not b.get('visto')]
             self.mem.guardar()
             r = {'ok': True, 'mem': self.e['mem'], 'rev': rev, 'hist_ts': self.e['hist_ts'], 'buzon': buzon}
@@ -929,7 +967,14 @@ class Cerebro:
             with self.lock:
                 self.pensando = True
                 try:
-                    full, quien = pensar(c, sistema(self.e), contenidos(self.e['history'], prompt))
+                    if ahora_ms() < int(self.e.get('cuidado') or 0):
+                        # sin ideas al azar ni humor negro, y sin contar nada en una notificación que otros pueden ver
+                        if lat['n'] >= 1 and not forzar:
+                            self._programar()
+                            return None
+                        full, quien = '[escuchando] ' + SEGUIMIENTO, 'acompanar'
+                    else:
+                        full, quien = pensar(c, sistema(self.e), contenidos(self.e['history'], prompt))
                 finally:
                     self.pensando = False
                 texto = limpiar(full)

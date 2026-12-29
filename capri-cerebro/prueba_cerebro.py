@@ -232,6 +232,28 @@ class Pruebas(unittest.TestCase):
         self.assertIsNone(self.cb.latir())
         self.assertEqual(self.mem.e['buzon'], [])
 
+    # ---------- acompañar (2.42)
+    def test_riesgo_contesta_sin_ia(self):
+        self.mem.e['cfg'].update(key='')
+        r = json.loads(self.pide('/api/chat', {'texto': 'ya no quiero vivir'})[2])
+        self.assertEqual(r['cerebro'], 'acompanar')
+        self.assertIn('800 911 2000', r['texto'])
+        self.assertIn('911', r['texto'])
+        for t in ['me quiero morir de la risa', 'no me quiero morir', 'paciente que se quiere matar', 'ya no quiero vivir en Aguascalientes', 'hola']:
+            self.assertFalse(cc.hay_riesgo(t), t)
+        for t in ['Me quiero morir', 'he pensado en quitarme la vida', 'mi amiga se quiere matar', 'I want to die', 'esta noche me mato']:
+            self.assertTrue(cc.hay_riesgo(t), t)
+
+    def test_despues_de_un_dia_dificil_no_improvisa(self):
+        self.mem.e['cfg'].update(key='K', modelo='gemini-2.5-flash', notif=False, voz=False)
+        self.cb.app_vista = 0
+        self.cb.proximo = 0
+        self.cb.en_silencio = lambda cuando=None: False
+        self.pide('/api/sync', {'dispositivo': 'app1', 'mem': {'hechos': []}, 'history': [], 'hist_ts': 1, 'cuidado': cc.ahora_ms() + 3600000})
+        self.cb.app_vista = 0
+        self.cb.proximo = 0
+        self.assertEqual(self.cb.latir(), cc.SEGUIMIENTO)
+
     # ---------- inglés sin IA (2.24)
     def test_chat_en_ingles_sin_ia(self):
         self.mem.e['cfg'].update(key='')  # sin Gemini y sin Ollama

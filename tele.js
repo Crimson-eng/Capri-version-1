@@ -26,7 +26,8 @@ const errTxt=e=>String(e?.message||e).replace(/^Error invoking remote method '[^
 
 // ---------- 1. lo que pasa en Capri → la tele ----------
 let ultCapri='',ultTu='';
-function leerChat(){const t=$('term');if(!t)return;const ts=t.querySelectorAll(':scope>.t');const us=t.querySelectorAll(':scope>.u');
+function leerChat(){if(window.capriPrivado?.()){ultCapri=ultTu='';return;}   // 2.42: esto no se enseña en la tele
+  const t=$('term');if(!t)return;const ts=t.querySelectorAll(':scope>.t');const us=t.querySelectorAll(':scope>.u');
   ultCapri=ts.length?ts[ts.length-1].textContent.trim():'';ultTu=us.length?us[us.length-1].textContent.replace(/\s+→ 📡$/,'').trim():'';}
 function estado(){
   const vit={};document.querySelectorAll('#hud .mt[data-k]').forEach(m=>{vit[m.dataset.k]=+(m.querySelector('b')?.textContent)||0;});

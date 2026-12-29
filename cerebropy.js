@@ -21,7 +21,7 @@ async function sync(){
     const enviados=new Set(M().hechos.map(llave));
     const c={nombre:cfg.name||'Kiga',modelo:cfg.model||'',modelos:cfg.models||[],ollama_modelo:window.cerebroInfo?.().modelo||'',ollama_ctx:window.cerebroInfo?.().ctx||0};
     if(S.key){c.key=cfg.key||'';for(const n of ['groq','openrouter']){c[n+'_key']=cfg.nubes?.[n]?.key||'';c[n+'_modelo']=cfg.nubes?.[n]?.modelo||'';}c.claude_key=cfg.claudeKey||'';}   // 2.29: y las de respaldo · 2.36: y Claude, para las manos
-    const j=await post('/api/sync',{dispositivo:S.dev,rev:S.rev||'',mem:mem,history:history.slice(-60),hist_ts:histTs,persona:persona(),cfg:c});
+    const j=await post('/api/sync',{dispositivo:S.dev,rev:S.rev||'',mem:mem,history:history.slice(-60),hist_ts:histTs,persona:persona(),cfg:c,cuidado:window.capriCuidaHasta?.()||0});
     if(!vivo){vivo=true;log('🧠 cerebro Python conectado','y');
       if(!store.get('cerebroPyAviso',false)){_set.call(store,'cerebroPyAviso',true);
         line('s','(🧠 Encontré mi cerebro Python en tu PC. Ya comparto mi memoria con él. Para que pueda hablarte con la app cerrada usando Gemini escribe «cerebro key sí»; si no, usará Ollama si lo tienes. Escribe «cerebro» para ver más.)');}}
