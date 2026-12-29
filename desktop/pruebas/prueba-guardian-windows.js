@@ -7,6 +7,7 @@ const ps = (s, env = {}) => { const r = spawnSync('powershell.exe', ['-NoProfile
 const dir = path.join(process.env.LOCALAPPDATA, 'BarraFalsaCapri'), RUN = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'actualiza.ps1'), '"no hago nada"'); fs.writeFileSync(path.join(dir, 'barra.exe'), 'MZ no soy un programa');
 const p = ps(`$ErrorActionPreference='Stop'
+if (-not (Test-Path '${RUN}')) { New-Item '${RUN}' -Force | Out-Null }
 Set-ItemProperty '${RUN}' -Name BarraFalsa -Value '"${dir}\\barra.exe" -x'
 $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-WindowStyle Hidden -File "${dir}\\actualiza.ps1"'
 $t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddDays(2) -RepetitionInterval (New-TimeSpan -Hours 4)
