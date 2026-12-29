@@ -127,6 +127,7 @@ function comandos(){const c=[];const add=(n,d,kw,run,ok=true)=>ok&&c.push({k:'c:
   if(toeflOn())add('Resolver quiz de inglés','pega la pregunta con incisos: cuál es la correcta y por qué','quiz inciso respuesta correcta opcion multiple examen gramatica toefl',()=>window.toeflQuiz?.(),!!window.toeflQuiz);
   add('Ayuda ahora','números de ayuda, avisarle a alguien de confianza y el primer paso con un profesional','ayuda crisis emergencia 911 linea de la vida tristeza depresion ansiedad suicidio psicologo acompañar',()=>window.acompanaAbrir?.(),!!window.acompanaAbrir);
   add('Azar: probabilidades','momios (Draftea), blackjack, póker, dados, drops, gacha, mazos, Apex, Zomboid, Card-Jitsu','azar apuesta apuestas momio cuota draftea blackjack poker dados drop gacha pity genshin apex zomboid among card jitsu probabilidad',()=>window.azarIr?.(),!!window.azarIr);
+  add('Diseño 3D','letras, logos y figuras en 3D: PNG transparente, GLB, STL','diseño diseno 3d modelar logo letras texto render imagen png glb stl svg grafico blender',()=>window.disenoIr?.(),!!window.disenoIr);
   add('Voz de Capri','RELIC → Voz: motor, afinar, entrenar','voz rvc piper cantar',()=>window.relicAbrir?.(4),!!window.relicAbrir);
   add(ui.ligero?'Apagar modo ligero':'Modo ligero','menos efectos, más rápido','ligero rapido lento rendimiento efectos',()=>ligero(!ui.ligero));
   add('Registro','lo que hace Capri por dentro, en grande (Ctrl+Shift+L)','registro log errores avisos sistema consola depurar',()=>window.registroAbrir?.(),!!window.registroAbrir);
@@ -208,7 +209,7 @@ function iniciaAjustesUI(){const c=cuerpo();if(!c||$('uiBox'))return;const fin=$
   const lg=box.querySelector('#uiLig'),bt=box.querySelector('#uiBoot');lg.checked=ui.ligero;bt.checked=ui.bootCorto;
   lg.onchange=()=>ligero(lg.checked);
   // pestañas (2.33): se guardan en capri_ui.tabs; hud.js las lee
-  const N={relic:'RELIC',diario:'DIARIO',ciberware:'CIBERWARE',medico:'MÉDICO',expediente:'EXPEDIENTE',rip:'R.I.P',biblioteca:'BIBLIOTECA',ingles:'INGLÉS',azar:'AZAR',mundo:'MUNDO'};
+  const N={relic:'RELIC',diario:'DIARIO',ciberware:'CIBERWARE',medico:'MÉDICO',expediente:'EXPEDIENTE',rip:'R.I.P',biblioteca:'BIBLIOTECA',ingles:'INGLÉS',azar:'AZAR',diseno:'DISEÑO',mundo:'MUNDO'};
   const tabsAct=()=>Array.isArray(ui.tabs)?ui.tabs:(window.hudTabsDef||[]).slice();
   const pintaTabsAj=()=>{const on=tabsAct();box.querySelector('#uiTabs').innerHTML=Object.entries(N).filter(([k])=>k!=='ingles'||ui.toefl)
     .map(([k,n])=>`<label class="ck" style="margin:0"><input type="checkbox" data-tab="${k}"${on.includes(k)?' checked':''}> ${n}</label>`).join('');};

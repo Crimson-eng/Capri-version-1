@@ -1,6 +1,6 @@
 // Guarda la app en el dispositivo para que abra rápido y funcione sin internet (menos el cerebro).
 // Sube VERSION cada vez que cambies archivos para que los celulares descarguen lo nuevo.
-const VERSION='capri-v63';
+const VERSION='capri-v64';
 const SHELL=[
   './',
   './index.html',
@@ -21,6 +21,23 @@ const SHELL=[
   './lectura.js',
   './azar-motor.js',
   './azar.js',
+  './diseno-motor.js',
+  './diseno.js',
+  './diseno3d.js',
+  './vendor/diseno/SVGLoader.js',
+  './vendor/diseno/RoundedBoxGeometry.js',
+  './vendor/diseno/GLTFExporter.js',
+  './vendor/diseno/TextureUtils.js',
+  './vendor/diseno/STLExporter.js',
+  './vendor/diseno/opentype.min.js',
+  './vendor/diseno/fuentes/orbitron.woff',
+  './vendor/diseno/fuentes/audiowide.woff',
+  './vendor/diseno/fuentes/anton.woff',
+  './vendor/diseno/fuentes/montserrat.woff',
+  './vendor/diseno/fuentes/playfair-display.woff',
+  './vendor/diseno/fuentes/pacifico.woff',
+  './vendor/diseno/fuentes/permanent-marker.woff',
+  './vendor/diseno/fuentes/press-start-2p.woff',
   './guardian-motor.js',
   './guardian.js',
   './acompana-motor.js',
