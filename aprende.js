@@ -33,7 +33,8 @@ const quienDe=u=>/^GPU/.test(u||'')?'gpu':/^Claude/.test(u||'')?'claude':'gemini
 const NOMBRE={gemini:'Gemini',gpu:'tu GPU',claude:'Claude'};
 function activos(){const ci=window.cerebroInfo?.()||{},a=[];if(cfg.key&&cfg.model&&ci.modo!=='local')a.push('gemini');
   if(ci.ok&&ci.modelo&&ci.modo!=='gemini')a.push('gpu');if(ci.claude&&ci.claude!=='off'&&ci.claudeKey)a.push('claude');return a;}
-async function guarda(l){l={ts:Date.now(),imp:importancia(l.q+' '+(l.bien||l.a||'')),...l};
+async function guarda(l){if(window.capriDelicado?.())return l;   // 2.42: lo que alguien cuenta cuando la pasa mal no se vuelve lección
+  l={ts:Date.now(),imp:importancia(l.q+' '+(l.bien||l.a||'')),...l};
   // la misma pregunta con el mismo cerebro: la lección nueva reemplaza a la vieja
   const igual=ls.find(x=>x.cer===l.cer&&N(x.q)===N(l.q));if(igual){l.id=igual.id;ls=ls.filter(x=>x!==igual);}
   try{l.id=await tx('readwrite',s=>s.put(l));}catch(e){}ls.push(l);
@@ -75,6 +76,7 @@ respond=async(userText,extra,mode)=>{const n0=history.length,[prevQ,prevA]=ultim
     else if(BIEN.test(dicho)&&dicho.length<60)guarda({q:prevQ.text,a:prevA.text,cer,voto:1,origen:'tu'});}
   const r=await _respond(userText,extra,mode);
   if(mode==='user'&&history.length>n0&&history.at(-1)?.role==='model'){const q=history.at(-2).text,a=history.at(-1).text,cer=quienDe(window.cerebroInfo?.().ultimo);
+    if(window.capriDelicado?.())return r;
     botones(q,a,cer);
     const imp=importancia(q+' '+a);if(imp>=2&&A.auto){A.pend=[...A.pend.filter(x=>x.q!==q),{q,a,cer,ts:Date.now(),imp}].slice(-30);save();}
     relaciona(q+' '+limpio(a));}
